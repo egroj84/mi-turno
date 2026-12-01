@@ -102,6 +102,16 @@
   async function hydratePhotos() { /* las miniaturas se resuelven en cada render */ }
 
   /* ---------- calendario ---------- */
+  // Parte transcurrida (0-1) del turno de ese día que está en curso ahora mismo; null si no hay ninguno en curso
+  function shiftProgress(k, info) {
+    if (!info.shifts.length) return null;
+    const base = C.parseKey(k).getTime(), now = Date.now();
+    for (const { sc } of info.shifts) for (const [s, e] of C.segments(sc)) {
+      const a = base + s * 60000, b = base + e * 60000;   // los minutos pasan de 1440 si el turno acaba al día siguiente
+      if (now >= a && now < b) return (now - a) / (b - a);
+    }
+    return null;
+  }
   function cellParts(k, today) {
     const info = C.dayInfo(k), dt = C.parseKey(k), hol = C.isHoliday(k), we = dt.getDay() === 0 || dt.getDay() === 6;
     const note = S().notes[k], rem = S().reminders.some(r => r.date === k);
@@ -365,6 +375,13 @@
   /* ---------- arranque ---------- */
   root.UI = { ui, acts, t, esc, uid, Files, fileUrl, photosHtml, pickFiles, toast, modal, closeModal, confirmBox, render, fmtDate, monthName, help, openFile, syncNative, sha, android };
   C.load();
+  // Resaltado dinámico de hoy: al cambiar de día (medianoche) el halo pasa al día siguiente
+  let lastToday = C.keyOf(new Date());
+  function tick() {
+    const today = C.keyOf(new Date());
+    if (today !== lastToday) { lastToday = today; if (ui.tab === 'cal' && !painting) render(); }
+  }
+  setInterval(tick, 60000);
   document.addEventListener('DOMContentLoaded', () => {   // ui2.js se carga después de este archivo
     C.onChange(() => { render(); syncNative(); });
     if (S().settings.pin) showLock();

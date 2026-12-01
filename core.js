@@ -362,7 +362,7 @@
   }
 
   root.Core = {
-    load, save, get, onChange, replaceState, defaults, schedHours, dayCode, schedCode, dayRole, dayColor, TYPES, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
+    load, save, get, onChange, replaceState, defaults, schedHours, segments, dayCode, schedCode, dayRole, dayColor, TYPES, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
     pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
     holidays, isHoliday, holidayName, clearHolidayCache, isWeekendOrHoliday,
     pay, antiguedad, schedById, shiftStats, dayInfo, monthStats, yearStats, carryOver, bajaMap, sickPct, payroll, finiquito, expiring, nextShift,
