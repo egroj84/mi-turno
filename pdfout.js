@@ -95,6 +95,54 @@
     ctx.y -= 16;
   }
 
+  // Hoja apaisada: una fila por mes con el código de cada día y, al final, horas, cómputo, diferencia y arrastre
+  function yearGrid(ctx, y) {
+    const W = 841.89, H = 595.28, M = 26, st = S().settings;
+    ctx.page = ctx.doc.addPage([W, H]);
+    const top = H - M;
+    ctx.text(`MIS TURNOS · AÑO ${y}`, M, top - 14, 15, ctx.fb, NAVY);
+    ctx.text((st.importName ? st.importName + ' · ' : '') + `Cómputo mensual ${st.refMes} h (menos las vacaciones) · jornada anual ${st.jornadaAnual} h`, M, top - 29, 8.5, ctx.f, MUTED);
+    ctx.page.drawRectangle({ x: M, y: top - 38, width: W - 2 * M, height: 2, color: hex(TEAL) });
+    const monW = 58, numW = [40, 44, 40, 48], hdrH = 16, rowH = 30, dayW = (W - 2 * M - monW - numW.reduce((a, b) => a + b, 0)) / 31;
+    const x0 = M, xDays = x0 + monW, xNums = xDays + 31 * dayW;
+    let yy = top - 50;
+    // cabecera
+    ctx.rect(x0, yy - hdrH, W - 2 * M, hdrH, '#F2F5FA', LINE);
+    ctx.text('Mes', x0 + 4, yy - hdrH + 5, 7.5, ctx.fb, MUTED);
+    for (let d = 1; d <= 31; d++) { const s = String(d), w = ctx.fb.widthOfTextAtSize(s, 7); ctx.text(s, xDays + (d - 1) * dayW + (dayW - w) / 2, yy - hdrH + 5, 7, ctx.fb, MUTED); }
+    ['Horas', 'Cómputo', 'Dif.', 'Arrastre'].reduce((x, t, i) => { const w = ctx.fb.widthOfTextAtSize(t, 7); ctx.text(t, x + numW[i] - 4 - w, yy - hdrH + 5, 7, ctx.fb, MUTED); return x + numW[i]; }, xNums);
+    yy -= hdrH;
+    const ca = C.carryOver(y), DOWL = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+    for (let m = 0; m < 12; m++) {
+      const r = ca[m], dim = C.dim(y, m);
+      ctx.rect(x0, yy - rowH, W - 2 * M, rowH, '#FFFFFF', LINE);
+      ctx.text(MONTHS()[m].charAt(0).toUpperCase() + MONTHS()[m].slice(1), x0 + 4, yy - rowH / 2 - 3, 8, ctx.fb, NAVY);
+      for (let d = 1; d <= 31; d++) {
+        const x = xDays + (d - 1) * dayW;
+        if (d > dim) { ctx.rect(x, yy - rowH, dayW, rowH, '#EEF1F5', LINE); continue; }
+        const k = C.key(y, m, d), dt = new Date(y, m, d), col = C.dayColor(k), code = C.dayCode(k), red = C.isHoliday(k) || dt.getDay() === 0 || dt.getDay() === 6;
+        ctx.rect(x, yy - rowH, dayW, rowH, col ? C.COLORS[col] : '#FFFFFF', LINE);
+        const wl = DOWL[dt.getDay()], ww = ctx.f.widthOfTextAtSize(wl, 5.5);
+        ctx.text(wl, x + (dayW - ww) / 2, yy - 8, 5.5, ctx.f, red ? '#B91C1C' : MUTED);
+        if (code) { let sz = code.length > 3 ? 5.5 : code.length > 2 ? 6.5 : 8; const cw = ctx.fb.widthOfTextAtSize(code, sz); ctx.text(code, x + (dayW - cw) / 2, yy - rowH + 8, sz, ctx.fb, NAVY); }
+      }
+      const vals = [r.has ? C.fmtH(r.total) : '-', C.fmtH(r.ref), r.has ? (r.dif >= 0 ? '+' : '') + C.fmtH(r.dif) : '-', r.has ? (r.acc >= 0 ? '+' : '') + C.fmtH(r.acc) : '-'];
+      const cols = [NAVY, NAVY, r.dif < 0 ? '#B91C1C' : '#2F7D5B', r.acc < 0 ? '#B91C1C' : '#2F7D5B'];
+      vals.reduce((x, v, i) => { ctx.rect(x, yy - rowH, numW[i], rowH, i === 3 ? '#F2F5FA' : null, LINE); const w = ctx.fb.widthOfTextAtSize(safe(v), 8); ctx.text(v, x + numW[i] - 4 - w, yy - rowH / 2 - 3, 8, ctx.fb, r.has ? cols[i] : MUTED); return x + numW[i]; }, xNums);
+      yy -= rowH;
+    }
+    // total del año
+    const ys = C.yearStats(y), last = ca[11];
+    ctx.rect(x0, yy - hdrH - 2, W - 2 * M, hdrH + 2, '#F2F5FA', LINE);
+    ctx.text(`TOTAL ${y}: ${C.fmtH(ys.total)} h de ${ys.annual} h`, x0 + 4, yy - hdrH + 3, 8.5, ctx.fb, NAVY);
+    const tot = (last.acc >= 0 ? '+' : '') + C.fmtH(last.acc), tw = ctx.fb.widthOfTextAtSize(tot, 8.5);
+    ctx.text(tot, W - M - 4 - tw, yy - hdrH + 3, 8.5, ctx.fb, last.acc < 0 ? '#B91C1C' : '#2F7D5B');
+    yy -= hdrH + 12;
+    // leyenda
+    let x = M; const used = new Set(); for (let m = 0; m < 12; m++) for (let d = 1; d <= C.dim(y, m); d++) { const c = C.dayColor(C.key(y, m, d)); if (c) used.add(c); }
+    if (used.size) { ctx.text('Leyenda:', x, yy, 8, ctx.fb, MUTED); x += 42; used.forEach(c => { ctx.rect(x, yy - 2, 10, 10, C.COLORS[c], LINE); ctx.text(C.COLOR_NAMES[c], x + 14, yy, 8, ctx.f, NAVY); x += 24 + ctx.f.widthOfTextAtSize(C.COLOR_NAMES[c], 8) + 6; }); }
+  }
+
   async function carryPdf(y) {
     const st = S().settings, rows = C.carryOver(y), ys = C.yearStats(y);
     const ctx = await newDoc(`Arrastre de horas · ${y}`, (st.importName ? st.importName + ' · ' : '') + `Cómputo mensual ${st.refMes} h · jornada anual ${st.jornadaAnual} h`);
@@ -106,6 +154,7 @@
     ctx.y -= 16;
     ctx.text(`Horas del año sin vacaciones: ${C.fmtH(ys.total)} de ${ys.annual} h · faltan ${C.fmtH(Math.max(0, ys.left))} h`, ctx.M, ctx.y, 9.5, ctx.fb, NAVY); ctx.y -= 14;
     ctx.text('Arrastre: horas de cada mes menos su cómputo (162 h menos 162/31 h por día de vacaciones), acumulado desde enero. 11 meses x 162 h = 1.782 h (art. 52).', ctx.M, ctx.y, 8, ctx.f, MUTED, ctx.W - 2 * ctx.M);
+    yearGrid(ctx, y);
     ctx.footer();
     return { bytes: await ctx.doc.save(), name: `MiTurno_ARRASTRE_${y}.pdf` };
   }
