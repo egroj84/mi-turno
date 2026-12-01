@@ -88,12 +88,14 @@
   ];
   function renderTabs() {
     $('#tabs').innerHTML = TABS.map(([id, k, ico]) => `<button class="${ui.tab === id ? 'on' : ''}" data-act="tab" data-id="${id}"><svg viewBox="0 0 24 24">${ico}</svg>${t(k)}</button>`).join('');
-    $('#title').textContent = t('app');
+    const tk = (TABS.find(x => x[0] === ui.tab) || [])[1];
+    $('#title').textContent = (S().settings.style === 'ios' && tk) ? t(tk) : t('app');   // estilo iOS: título grande con el nombre de la sección
   }
   async function render() {
     renderTabs();
     const v = $('#view'), st = v.scrollTop;
     document.documentElement.setAttribute('data-theme', S().settings.theme || 'auto');
+    document.documentElement.setAttribute('data-style', S().settings.style || 'app');
     const fn = { cal: renderCal, pay: root.UI2.renderPay, conv: root.UI2.renderConv, folder: root.UI2.renderFolder, set: root.UI2.renderSettings }[ui.tab];
     v.innerHTML = await fn();
     if (ui.tab === 'folder' || ui.tab === 'cal') hydratePhotos();
@@ -130,6 +132,26 @@
     if (!used.size) return '';
     return '<div class="legend">' + [...used].map(c => `<span><i style="background:${C.COLORS[c]}"></i>${C.COLOR_NAMES[c]}</span>`).join('') + '</div>';
   }
+  // Tarjeta «Hoy»: el turno de hoy (o el siguiente) en grande y cómo vas en el mes actual
+  function todayCard() {
+    const now = new Date(), k = C.keyOf(now), info = C.dayInfo(k), nx = C.nextShift(now);
+    const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 1440 ? Math.floor(m / 1440) + ' d ' + Math.floor(m % 1440 / 60) + ' h' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+    let big = '', sub = '', col = C.dayColor(k);
+    if (nx && nx.key === k) {
+      big = C.dayCode(k) || nx.sc.code; sub = C.schedHours(nx.sc) + ' · ' + (nx.running ? 'quedan ' + dur(nx.end - now) : 'empieza en ' + dur(nx.start - now));
+    } else if (nx && nx.running) {   // turno de noche de ayer aún en curso
+      big = C.dayCode(nx.key) || nx.sc.code; sub = C.schedHours(nx.sc) + ' · quedan ' + dur(nx.end - now); col = C.dayColor(nx.key);
+    } else {
+      big = info.t ? C.TYPES[info.t].code : '—'; sub = info.t ? C.TYPES[info.t].name : 'Sin turno';
+      if (nx) { const d = C.parseKey(nx.key), man = C.keyOf(C.addDays(now, 1)) === nx.key; sub += ' · próximo: <b>' + esc(C.dayCode(nx.key) || nx.sc.code) + '</b> ' + (man ? 'mañana' : d.getDate() + ' ' + monthName(d.getMonth())) + ' a las ' + nx.sc.start; }
+    }
+    const ms = C.monthStats(now.getFullYear(), now.getMonth()), ca = C.carryOver(now.getFullYear(), now.getMonth())[now.getMonth()];
+    const bg = col ? 'background:' + C.COLORS[col] + ';color:#17324d' : '';
+    return `<div class="hoy" data-act="openday" data-k="${k}">
+      <div class="hoy-code" style="${bg}">${esc(big)}</div>
+      <div class="hoy-txt"><div class="hoy-t">HOY · ${now.getDate()} ${monthName(now.getMonth())}</div><div class="hoy-s">${sub}</div>
+      <div class="hoy-m"><span style="text-transform:capitalize">${monthName(now.getMonth())}</span>: ${C.fmtH(ms.total)} / ${C.fmtH(ms.target)} h · arrastre <b style="color:${ca.acc < 0 ? 'var(--bad)' : 'var(--ok)'}">${(ca.acc >= 0 ? '+' : '') + C.fmtH(ca.acc)}</b></div></div></div>`;
+  }
   function renderCal() {
     const y = ui.y, m = ui.m, today = C.keyOf(new Date());
     const first = new Date(y, m, 1), lead = C.dowMon(first), days = C.dim(y, m);
@@ -137,13 +159,16 @@
     let h = '';
     const exp = C.expiring(30);
     if (exp.length && ui.tab === 'cal') h += `<div class="alert ${exp.some(e => e.expired) ? 'bad' : ''}" data-act="tab" data-id="folder">${exp.map(e => esc(e.it.title) + (e.expired ? ' · caducado' : ' · caduca ' + fmtDate(e.it.expires))).join('<br>')}</div>`;
-    h += `<div class="nav"><button data-act="prev">‹</button><div class="t">${monthName(m)} ${y}</div><button data-act="next">›</button></div>`;
-    h += `<div class="row sp" style="margin-bottom:6px"><button class="btn soft sm" data-act="today">${t('today')}</button><div class="row"><button class="btn soft sm" data-act="quickstart">${t('quickMark')}</button><button class="btn soft sm" data-act="sched">${t('shifts')}</button></div></div>
-      <button class="btn warn block" style="margin-bottom:8px" data-act="importpdf">Importar cuadrante (PDF)</button>`;
+    if (!ui.quick) h += todayCard();
+    h += `<div class="nav"><button data-act="prev">‹</button><div class="t" data-act="today" title="Volver a hoy">${monthName(m)} ${y}</div><button data-act="next">›</button></div>`;
     if (ui.quick) {
-      h += `<div class="quick"><div class="small" style="margin-bottom:8px">${t('quickHelp')}</div><div class="chips">`;
-      S().schedules.forEach(s => h += `<button class="chip ${ui.quick === s.id ? 'on' : ''}" data-act="qsel" data-id="${s.id}"><i style="background:${s.color}"></i><b>${esc(s.code || '')}</b> ${esc(s.name)}</button>`);
-      Object.entries(C.TYPES).forEach(([id, ty]) => h += `<button class="chip ${ui.quick === id ? 'on' : ''}" data-act="qsel" data-id="${id}">${ty.col ? `<i style="background:${C.COLORS[ty.col]};border:1px solid var(--line)"></i>` : ''}<b>${ty.code}</b></button>`);
+      // Los más usados (M, T, N y L) primero y en grande; el resto debajo, en pequeño
+      const MAIN = ['M', 'T', 'N'], big = MAIN.map(c => S().schedules.find(x => x.code === c)).filter(Boolean);
+      h += `<div class="quick"><div class="small" style="margin-bottom:8px">${t('quickHelp')}</div><div class="qbig">`;
+      big.forEach(s => h += `<button class="${ui.quick === s.id ? 'on' : ''}" data-act="qsel" data-id="${s.id}"><i style="background:${s.color}"></i><b>${esc(s.code)}</b><span>${C.schedHours(s)}</span></button>`);
+      h += `<button class="${ui.quick === 'L' ? 'on' : ''}" data-act="qsel" data-id="L"><i style="background:var(--line)"></i><b>L</b><span>Libre</span></button></div><div class="chips">`;
+      S().schedules.filter(s => !big.includes(s)).forEach(s => h += `<button class="chip ${ui.quick === s.id ? 'on' : ''}" data-act="qsel" data-id="${s.id}"><i style="background:${s.color}"></i><b>${esc(s.code || '')}</b></button>`);
+      Object.entries(C.TYPES).filter(([id]) => id !== 'L').forEach(([id, ty]) => h += `<button class="chip ${ui.quick === id ? 'on' : ''}" data-act="qsel" data-id="${id}">${ty.col ? `<i style="background:${C.COLORS[ty.col]};border:1px solid var(--line)"></i>` : ''}<b>${ty.code}</b></button>`);
       h += `<button class="chip ${ui.quick === 'X' ? 'on' : ''}" data-act="qsel" data-id="X">${t('clear')}</button></div>`;
       h += `<label class="chk"><input type="checkbox" id="qadd" ${ui.add ? 'checked' : ''}> + horarios en el mismo día</label><button class="btn block" style="margin-top:8px" data-act="qstop">${t('stop')}</button></div>`;
     }
@@ -152,25 +177,33 @@
     for (let i = 0; i < lead; i++) h += '<div></div>';
     for (let d = 1; d <= days; d++) { const k = C.key(y, m, d), p = cellParts(k, today); h += `<div class="${p.cls}" style="${p.style}" data-k="${k}">${p.inner}</div>`; }
     h += '</div>' + legendHtml(y, m);
-    // Resumen del mes
-    h += `<div class="card"><div class="row sp"><h2>${t('hoursWorked')} · ${monthName(m)}</h2>${help('horas')}</div>
-      <div class="row"><div class="stat"><b>${C.fmtH(ms.total)}</b><span>${t('hoursWorked')}</span></div><div class="stat"><b>${C.fmtH(ms.night)}</b><span>${t('hoursNight')}</span></div></div>
-      <div class="row" style="margin-top:8px"><div class="stat"><b>${C.fmtH(ms.wk)}</b><span>${t('hoursWeekend')}</span></div><div class="stat" style="background:var(--accent-soft)"><b>${C.fmtH(ms.extra)}</b><span>${t('hoursExtra')} (&gt; ${C.fmtH(ms.target)} h)</span></div></div></div>`;
-    const ca = C.carryOver(y, m)[m];
-    h += `<div class="card"><div class="row sp"><h2>Arrastre de horas</h2><button class="btn soft sm" data-act="carry">Ver el año</button></div>
-      <div class="kv"><span>Diferencia de ${monthName(m)} (cómputo ${C.fmtH(C.monthStats(y, m).target)} h)</span><b style="color:${ca.dif < 0 ? 'var(--bad)' : 'var(--ok)'}">${ca.has ? (ca.dif >= 0 ? '+' : '') + C.fmtH(ca.dif) : '—'}</b></div>
-      <div class="kv"><span>Arrastre acumulado desde enero</span><b style="color:${ca.acc < 0 ? 'var(--bad)' : 'var(--ok)'}">${(ca.acc >= 0 ? '+' : '') + C.fmtH(ca.acc)}</b></div></div>`;
-    const pct = Math.min(100, Math.round(ys.total / ys.annual * 100));
-    h += `<div class="card"><div class="row sp"><h2>${t('yearHours')} ${y}</h2></div><div class="row sp small"><span>${C.fmtH(ys.total)} / ${ys.annual} h</span><span>${pct}%</span></div><div class="bar-track" style="margin:6px 0"><div class="bar-fill" style="width:${pct}%"></div></div>
-      <div class="kv"><span>${t('vacLeft')}</span><b>${ys.vacLeft} / 31</b></div></div>`;
-    // Anotaciones del mes
-    const nkeys = Object.keys(S().notes).filter(k => k.startsWith(y + '-' + C.pad(m + 1))).sort();
-    h += `<div class="card"><h2>Anotaciones de ${monthName(m)}</h2>${nkeys.length ? nkeys.map(k => { const n = S().notes[k]; return `<div class="kv" data-k="${k}" data-act="openday" style="cursor:pointer"><span><b>${C.parseKey(k).getDate()}</b> · ${esc((n.text || '').trim() || '(solo fotos)').replace(/\n/g, ' · ')}${n.files.length ? ` <span class="muted small">📎${n.files.length}</span>` : ''}</span></div>`; }).join('') : '<div class="muted small">Toca un día para añadir una anotación.</div>'}</div>`;
-    // Recordatorios del mes
-    const rems = S().reminders.filter(r => r.date.startsWith(y + '-' + C.pad(m + 1))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    h += `<div class="card"><h2>${t('reminders')}</h2>${rems.length ? rems.map(r => `<div class="kv"><span><b>${C.parseKey(r.date).getDate()}</b> · ${esc(r.time)} · ${esc(r.text)}</span><button class="link" data-act="rmrem" data-id="${r.id}">×</button></div>`).join('') : `<div class="muted small">${t('noReminders')}</div>`}</div>`;
-    h += `<div class="row" style="margin-top:6px"><button class="btn soft block" data-act="pdfmonth">${t('exportPdf')}</button></div><p class="small muted" style="text-align:center">${t('disclaimer')}</p>`;
+    // Un solo resumen del mes: tres cifras; al tocarlo se despliega el detalle
+    const ca = C.carryOver(y, m)[m], pct = Math.min(100, Math.floor(ys.total / ys.annual * 1000) / 10), open = !!ui.sumOpen;
+    h += `<div class="card sum" data-act="sumtoggle">
+      <div class="sum3"><div><b>${C.fmtH(ms.total)}</b><span>Horas</span></div><div><b>${C.fmtH(ms.target)}</b><span>Cómputo</span></div><div><b style="color:${ca.acc < 0 ? 'var(--bad)' : 'var(--ok)'}">${(ca.acc >= 0 ? '+' : '') + C.fmtH(ca.acc)}</b><span>Arrastre</span></div></div>
+      <div class="sum-more">${open ? '▲ Menos' : '▼ Más detalle'}</div>
+      ${open ? `<div class="sum-det" onclick="event.stopPropagation()">
+        <div class="kv"><span>Diferencia de ${monthName(m)}</span><b style="color:${ca.dif < 0 ? 'var(--bad)' : 'var(--ok)'}">${ca.has ? (ca.dif >= 0 ? '+' : '') + C.fmtH(ca.dif) : '—'}</b></div>
+        <div class="kv"><span>${t('hoursNight')}</span><b>${C.fmtH(ms.night)}</b></div>
+        <div class="kv"><span>${t('hoursWeekend')}</span><b>${C.fmtH(ms.wk)}</b></div>
+        <div class="kv"><span>${t('hoursExtra')}</span><b>${C.fmtH(ms.extra)}</b></div>
+        <div class="kv"><span>${t('yearHours')} ${y}</span><b>${C.fmtH(ys.total)} / ${ys.annual} h (${String(pct).replace(".", ",")} %)</b></div>
+        <div class="kv"><span>${t('vacLeft')}</span><b>${ys.vacLeft} / 31</b></div>
+        <div class="row" style="margin-top:10px"><button class="btn soft block" data-act="carry">Arrastre del año</button><button class="btn soft block" data-act="pdfmonth">PDF del mes</button></div>
+      </div>` : ''}</div>`;
+    h += `<p class="small muted" style="text-align:center">${t('disclaimer')}</p>`;
+    if (!ui.quick) h += `<button class="fab" data-act="fab" aria-label="Más opciones">+</button>`;
     return h;
+  }
+  function openFab() {
+    modal(`<div class="row sp"><h2>¿Qué quieres hacer?</h2><button class="icon" data-act="close">×</button></div>
+      <div class="fabmenu">
+        <button data-act="importpdf"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>Importar cuadrante (PDF)</button>
+        <button data-act="quickstart"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Marcado rápido</button>
+        <button data-act="sched"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Mis turnos</button>
+        <button data-act="pdfmonth"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>PDF del mes</button>
+        <button data-act="carry"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Arrastre del año</button>
+      </div>`);
   }
 
   /* ---------- hoja del día ---------- */
@@ -297,8 +330,10 @@
     close: closeModal,
     prev: () => { ui.m--; if (ui.m < 0) { ui.m = 11; ui.y--; } render(); },
     next: () => { ui.m++; if (ui.m > 11) { ui.m = 0; ui.y++; } render(); },
-    today: () => { const n = new Date(); ui.y = n.getFullYear(); ui.m = n.getMonth(); render(); },
-    quickstart: () => { ui.quick = S().schedules[0] ? S().schedules[0].id : 'V'; render(); },
+    today: () => { const n = new Date(); ui.y = n.getFullYear(); ui.m = n.getMonth(); render(); $('#view').scrollTop = 0; },
+    quickstart: () => { closeModal(); const m = S().schedules.find(x => x.code === 'M') || S().schedules[0]; ui.quick = m ? m.id : 'L'; render(); $('#view').scrollTop = 0; },
+    fab: openFab,
+    sumtoggle: () => { ui.sumOpen = !ui.sumOpen; render(); },
     qsel: el => { ui.quick = el.dataset.id; render(); },
     qstop: () => { ui.quick = null; render(); },
     sched: openSched,
@@ -329,7 +364,7 @@
     },
     addrem: el => { const k = el.dataset.k, tx = $('#rtext').value.trim() || t('reminder'); S().reminders.push({ id: uid(), date: k, time: $('#rtime').value || '08:00', text: tx }); C.save(); reopenDay(); toast(t('reminder') + ' ✓'); },
     rmrem: el => { const s = S(); s.reminders = s.reminders.filter(r => r.id !== el.dataset.id); C.save(); if (el.dataset.k) reopenDay(); },
-    pdfmonth: () => root.PdfOut.run(() => root.PdfOut.monthPdf(ui.y, ui.m)),
+    pdfmonth: () => { closeModal(); root.PdfOut.run(() => root.PdfOut.monthPdf(ui.y, ui.m)); },
     carry: openCarry,
     carrypdf: () => root.PdfOut.run(() => root.PdfOut.carryPdf(ui.y)),
     openday: el => openDay(el.dataset.k),
@@ -340,7 +375,7 @@
   document.addEventListener('click', e => {
     const o = e.target.closest('[data-open]'); if (o && !e.target.closest('.x')) return openFile(o.dataset.open);
     const el = e.target.closest('[data-act]'); if (!el) {
-      const cell = e.target.closest('.cell[data-k]'); if (cell && !ui.quick) openDay(cell.dataset.k); return;
+      const cell = e.target.closest('.cell[data-k]'); if (cell && !ui.quick && !(ui.swiped && Date.now() - ui.swiped < 400)) openDay(cell.dataset.k); return;
     }
     const f = acts[el.dataset.act] || (root.UI2.acts || {})[el.dataset.act]; if (f) f(el, e);
   });
@@ -360,6 +395,13 @@
     if (el) { const p = cellParts(k, C.keyOf(new Date())); el.className = p.cls; el.setAttribute('style', p.style); el.innerHTML = p.inner; }
     dirty = true;
   }
+  // Deslizar a izquierda/derecha sobre el calendario cambia de mes
+  let sw = null;
+  document.addEventListener('touchstart', e => { if (ui.quick || ui.tab !== 'cal' || !e.target.closest('#grid')) { sw = null; return; } const t0 = e.touches[0]; sw = { x: t0.clientX, y: t0.clientY, t: Date.now() }; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!sw) return; const t1 = e.changedTouches[0], dx = t1.clientX - sw.x, dy = t1.clientY - sw.y; const ok = Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - sw.t < 800; sw = null;
+    if (!ok) return; ui.swiped = Date.now(); acts[dx < 0 ? 'next' : 'prev']();
+  }, { passive: true });
   const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest('.cell[data-k]'); return c && c.dataset.k; };
   document.addEventListener('pointerdown', e => { if (ui.quick && e.target.closest('#grid')) { try { e.target.releasePointerCapture(e.pointerId); } catch (x) { } painting = true; lastK = null; paint(cellAt(e.clientX, e.clientY)); } });
   document.addEventListener('pointermove', e => { if (painting) paint(cellAt(e.clientX, e.clientY)); });

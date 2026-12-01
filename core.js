@@ -31,7 +31,7 @@
       quinquenios: 0, trienios: 0, otros: 0,
       prorrata: false, contratoTemporal: false, irpf: 10,
       refMes: 162, jornadaAnual: 1782, pin: null, bio: false, manualSeen: false,
-      theme: 'auto',
+      theme: 'auto', style: 'app',   // style: 'app' (el de siempre) | 'ios'
       tip: '', role: 'vs',     // categoría en el cuadrante: 'vs' vigilante | 'je' jefe de equipo | 'insp' inspector (cada día se puede cambiar)
       diasDescanso: 97, horasJornada: 8,
       // Horas que cuenta cada estado (vacío = cálculo automático: IT 1.782/(días del año − 31)). Las vacaciones no computan: rebajan el cómputo del mes.

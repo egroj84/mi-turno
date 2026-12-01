@@ -1,0 +1,91 @@
+/* Estilo iOS (Ajustes ▸ Apariencia ▸ Estilo): fondos agrupados, título grande, listas con separadores finos,
+   interruptores, hojas con asa y barra de pestañas translúcida. Mantiene el verde azulado de tus apps como color de acento. */
+html[data-style=ios]{
+  --bg:#f2f2f7; --card:#ffffff; --ink:#000000; --muted:#8a8a8e; --line:#c6c6c8;
+  --primary:#1a738c; --primary-soft:rgba(26,115,140,.12); --primary-ink:#ffffff;
+  --cell-bg:#ffffff; --cell-border:transparent; --info:#ffffff;
+  --radius:12px; --shadow:none;
+}
+@media (prefers-color-scheme:dark){
+  html[data-style=ios][data-theme=auto]{ --bg:#000000; --card:#1c1c1e; --ink:#ffffff; --muted:#8d8d93; --line:#38383a; --primary:#4fb0c8; --primary-soft:rgba(79,176,200,.18); --primary-ink:#000; --cell-bg:#1c1c1e; --cell-border:#2c2c2e; --info:#1c1c1e; }
+}
+html[data-style=ios][data-theme=dark]{ --bg:#000000; --card:#1c1c1e; --ink:#ffffff; --muted:#8d8d93; --line:#38383a; --primary:#4fb0c8; --primary-soft:rgba(79,176,200,.18); --primary-ink:#000; --cell-bg:#1c1c1e; --cell-border:#2c2c2e; --info:#1c1c1e; }
+html[data-style=ios] body{font-family:-apple-system,"SF Pro Text","SF Pro Display",system-ui,"Helvetica Neue",sans-serif;letter-spacing:-.2px}
+
+/* Título grande, sin línea */
+html[data-style=ios] .top{border-bottom:0;margin:0 16px;padding:12px 0 2px}
+html[data-style=ios] .top h1{font-size:34px;font-weight:800;text-transform:none;letter-spacing:.3px}
+html[data-style=ios] .top .icon{border:0;background:transparent;font-size:20px;color:var(--primary)}
+/* El + pasa a la barra de arriba, como en las apps de Apple */
+html[data-style=ios] .fab{top:calc(env(safe-area-inset-top) + 14px);bottom:auto;right:58px;width:36px;height:36px;line-height:34px;font-size:30px;font-weight:300;background:transparent;color:var(--primary);box-shadow:none}
+
+/* Navegación del mes */
+html[data-style=ios] .nav{margin:4px 0 2px}
+html[data-style=ios] .nav .t{text-transform:none;font-size:20px;font-weight:700;color:var(--ink);letter-spacing:-.3px}
+html[data-style=ios] .nav button{border:0;background:transparent;color:var(--primary);font-size:28px;font-weight:300}
+html[data-style=ios] .dow{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase}
+
+/* Días: casillas suaves sin borde, más redondeadas */
+html[data-style=ios] .grid{gap:5px}
+html[data-style=ios] .cell{border-radius:12px;border:0;min-height:56px}
+html[data-style=ios] .cell .n{font-weight:600}
+html[data-style=ios] .cell.today{border:0}
+
+/* Tarjetas = grupos de iOS */
+html[data-style=ios] .card{border:0;border-radius:12px;padding:12px 16px}
+html[data-style=ios] .card h2,html[data-style=ios] .card h3{text-transform:uppercase;font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0;margin:-2px 0 8px}
+html[data-style=ios] .kv{border-bottom:.5px solid var(--line);padding:11px 0}
+html[data-style=ios] .kv:last-child{border-bottom:0}
+html[data-style=ios] .hoy{border:0;border-radius:14px;padding:14px}
+html[data-style=ios] .hoy-code{border-radius:12px}
+html[data-style=ios] .sum3 div+div{border-left:.5px solid var(--line)}
+html[data-style=ios] .alert{border:0;border-radius:12px}
+
+/* Botones */
+html[data-style=ios] .btn{border-radius:12px;font-weight:600;padding:12px 16px}
+html[data-style=ios] .btn.soft,html[data-style=ios] .btn.warn{background:var(--primary-soft);color:var(--primary);border:0}
+html[data-style=ios] .btn.bad{background:rgba(255,59,48,.12);color:#ff3b30}
+html[data-style=ios] .icon{border:0;background:rgba(120,120,128,.16);color:var(--muted)}
+
+/* Campos y controles */
+html[data-style=ios] input,html[data-style=ios] select,html[data-style=ios] textarea{border:0;border-radius:10px;background:var(--card);padding:11px 12px}
+html[data-style=ios] .modal input,html[data-style=ios] .modal select,html[data-style=ios] .modal textarea{background:var(--card)}
+html[data-style=ios] label{text-transform:uppercase;font-size:12px;font-weight:400;color:var(--muted);margin:14px 4px 6px}
+html[data-style=ios] label.chk{text-transform:none;font-size:16px;color:var(--ink);background:var(--card);border-radius:12px;padding:10px 12px;margin:8px 0;justify-content:space-between;flex-direction:row-reverse}
+html[data-style=ios] label.chk input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:0 0 51px;width:51px;height:31px;border-radius:16px;background:rgba(120,120,128,.24);position:relative;transition:background .2s;margin:0;padding:0;border:0}
+html[data-style=ios] label.chk input[type=checkbox]::before{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .2s}
+html[data-style=ios] label.chk input[type=checkbox]:checked{background:#34c759}
+html[data-style=ios] label.chk input[type=checkbox]:checked::before{transform:translateX(20px)}
+html[data-style=ios] .seg{background:rgba(120,120,128,.12);border-radius:9px;padding:2px}
+html[data-style=ios] .seg button{border-radius:7px;font-size:13px;color:var(--ink)}
+html[data-style=ios] .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 3px 8px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+html[data-style=ios] .chip{border:0;background:var(--card);border-radius:18px}
+html[data-style=ios] .chip.on{background:var(--primary);color:var(--primary-ink)}
+html[data-style=ios] .quick{background:transparent;border:0;padding:0}
+html[data-style=ios] .qbig button{border:0;border-radius:14px}
+html[data-style=ios] .qbig button.on{background:var(--primary);color:var(--primary-ink)}
+html[data-style=ios] .qbig button.on span{color:var(--primary-ink)}
+
+/* Hoja con asa (sheet) */
+html[data-style=ios] .modal{background:rgba(0,0,0,.4)}
+html[data-style=ios] .sheet{background:var(--bg);border-radius:12px 12px 0 0;padding-top:22px;position:relative}
+html[data-style=ios] .sheet::before{content:"";position:absolute;top:7px;left:50%;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:rgba(120,120,128,.4)}
+html[data-style=ios] .sheet h2{font-size:20px;font-weight:700}
+/* Menú del + como hoja de acciones */
+html[data-style=ios] .fabmenu{display:block;background:var(--card);border-radius:12px;overflow:hidden}
+html[data-style=ios] .fabmenu button{width:100%;flex-direction:row;justify-content:flex-start;gap:14px;border:0;border-radius:0;border-bottom:.5px solid var(--line);padding:14px 16px;font-weight:400;font-size:17px;background:var(--card);color:var(--ink)}
+html[data-style=ios] .fabmenu button:last-child{border-bottom:0}
+html[data-style=ios] .fabmenu button svg{width:24px;height:24px}
+
+/* Barra de pestañas translúcida */
+html[data-style=ios] .tabs{background:rgba(249,249,249,.88);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid rgba(0,0,0,.2)}
+@media (prefers-color-scheme:dark){ html[data-style=ios][data-theme=auto] .tabs{background:rgba(22,22,24,.88);border-top-color:rgba(255,255,255,.15)} }
+html[data-style=ios][data-theme=dark] .tabs{background:rgba(22,22,24,.88);border-top-color:rgba(255,255,255,.15)}
+html[data-style=ios] .tabs button{font-size:10px;font-weight:500;color:#999;padding-top:7px}
+html[data-style=ios] .tabs button.on{color:var(--primary)}
+html[data-style=ios] .tabs button svg{width:25px;height:25px}
+html[data-style=ios] .toast{border-radius:14px;background:rgba(30,30,30,.92);color:#fff}
+html[data-style=ios] .nav .t{text-transform:capitalize}
+html[data-style=ios] .chip.on .muted{color:rgba(255,255,255,.8)}
+html[data-style=ios] .cell.today{box-shadow:0 0 0 2px var(--primary)}
+html[data-style=ios] .card input,html[data-style=ios] .card select,html[data-style=ios] .card textarea{background:rgba(120,120,128,.1)}
