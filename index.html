@@ -29,6 +29,8 @@
 <script src="ui.js"></script>
 <script src="ui2.js"></script>
 <script src="importer.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+<script src="pdfout.js"></script>
 <script>
   // Versión web (iPhone, navegador): modo sin conexión. En el APK no hace falta.
   if ('serviceWorker' in navigator && !window.Android && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});

@@ -66,7 +66,10 @@
     m.onclick = e => { if (e.target === m) closeModal(); };
     if (mount) mount(m.firstChild);
   }
-  function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+  function closeModal() {
+    const nt = document.getElementById('ntext'); if (nt) { clearTimeout(ui.nt); saveNote(nt.dataset.k, nt.value); }
+    const m = $('#modal'); const wasDay = !!nt; m.hidden = true; m.innerHTML = ''; ui.dayOpen = null; if (wasDay) render();
+  }
   function confirmBox(msg, ok, label) {
     modal(`<h2>${esc(msg)}</h2><div class="row"><button class="btn bad block" data-act="confirm-yes">${esc(label || t('del'))}</button><button class="btn soft block" data-act="close">${t('cancel')}</button></div>`);
     acts['confirm-yes'] = () => { closeModal(); ok(); };
@@ -103,10 +106,19 @@
     const info = C.dayInfo(k), dt = C.parseKey(k), hol = C.isHoliday(k), we = dt.getDay() === 0 || dt.getDay() === 6;
     const note = S().notes[k], rem = S().reminders.some(r => r.date === k);
     let inner = `<span class="n">${dt.getDate()}</span><div class="bars">` + info.shifts.map(x => `<div class="bar" style="background:${x.sc.color}"></div>`).join('') + '</div>';
-    if (info.t) inner += `<span class="tag ${info.t}">${{ V: 'Vac', P: 'Perm', B: 'Baja', L: 'Libre' }[info.t]}</span>`;
+    if (info.t) inner += `<span class="code">${esc(C.TYPES[info.t] ? C.TYPES[info.t].code : info.t)}</span>`;
     if (info.shifts.length && !info.t) inner += `<span class="code">${esc(C.dayCode(k))}</span>`;
+    const dd = S().days[k] || {};
+    const col = C.dayColor(k);           // mismo color que en el Cuadrante (JE naranja, IT amarillo, HS rojo, PR verde, VAC oliva, cambio violeta, inspector gris, PNR cian)
     if (note || rem) inner += `<div class="dots">${note ? '<span class="dot"></span>' : ''}${rem ? '<span class="dot r"></span>' : ''}</div>`;
-    return { cls: 'cell' + (hol ? ' hol' : '') + (we ? ' we' : '') + (k === today ? ' today' : ''), inner };
+    if (note && note.text.trim()) inner += `<span class="nt">${esc(note.text.trim().split('\n')[0])}</span>`;
+    return { cls: 'cell' + (hol ? ' hol' : '') + (we ? ' we' : '') + (col ? ' tint' : '') + (k === today ? ' today' : ''), inner, style: col ? 'background:' + C.COLORS[col] : '' };
+  }
+  // Leyenda de colores del mes (solo los que aparecen), como en el PDF del Cuadrante
+  function legendHtml(y, m) {
+    const used = new Set(); for (let d = 1; d <= C.dim(y, m); d++) { const c = C.dayColor(C.key(y, m, d)); if (c) used.add(c); }
+    if (!used.size) return '';
+    return '<div class="legend">' + [...used].map(c => `<span><i style="background:${C.COLORS[c]}"></i>${C.COLOR_NAMES[c]}</span>`).join('') + '</div>';
   }
   function renderCal() {
     const y = ui.y, m = ui.m, today = C.keyOf(new Date());
@@ -117,25 +129,33 @@
     if (exp.length && ui.tab === 'cal') h += `<div class="alert ${exp.some(e => e.expired) ? 'bad' : ''}" data-act="tab" data-id="folder">${exp.map(e => esc(e.it.title) + (e.expired ? ' · caducado' : ' · caduca ' + fmtDate(e.it.expires))).join('<br>')}</div>`;
     h += `<div class="nav"><button data-act="prev">‹</button><div class="t">${monthName(m)} ${y}</div><button data-act="next">›</button></div>`;
     h += `<div class="row sp" style="margin-bottom:6px"><button class="btn soft sm" data-act="today">${t('today')}</button><div class="row"><button class="btn soft sm" data-act="quickstart">${t('quickMark')}</button><button class="btn soft sm" data-act="sched">${t('shifts')}</button></div></div>
-      <button class="btn warn block" style="margin-bottom:8px" data-act="importpdf">Importar cuadrante (PDF)</button>`;
+      <div class="row" style="margin-bottom:8px"><button class="btn warn block" data-act="importpdf">Importar PDF</button><button class="btn warn block" data-act="importjson">Importar .json</button></div>`;
     if (ui.quick) {
       h += `<div class="quick"><div class="small" style="margin-bottom:8px">${t('quickHelp')}</div><div class="chips">`;
       S().schedules.forEach(s => h += `<button class="chip ${ui.quick === s.id ? 'on' : ''}" data-act="qsel" data-id="${s.id}"><i style="background:${s.color}"></i><b>${esc(s.code || '')}</b> ${esc(s.name)}</button>`);
-      h += `<button class="chip ${ui.quick === 'V' ? 'on' : ''}" data-act="qsel" data-id="V">${t('vacation')}</button><button class="chip ${ui.quick === 'L' ? 'on' : ''}" data-act="qsel" data-id="L">${t('off')}</button><button class="chip ${ui.quick === 'X' ? 'on' : ''}" data-act="qsel" data-id="X">${t('clear')}</button></div>`;
+      Object.entries(C.TYPES).forEach(([id, ty]) => h += `<button class="chip ${ui.quick === id ? 'on' : ''}" data-act="qsel" data-id="${id}">${ty.col ? `<i style="background:${C.COLORS[ty.col]};border:1px solid var(--line)"></i>` : ''}<b>${ty.code}</b></button>`);
+      h += `<button class="chip ${ui.quick === 'X' ? 'on' : ''}" data-act="qsel" data-id="X">${t('clear')}</button></div>`;
       h += `<label class="chk"><input type="checkbox" id="qadd" ${ui.add ? 'checked' : ''}> + horarios en el mismo día</label><button class="btn block" style="margin-top:8px" data-act="qstop">${t('stop')}</button></div>`;
     }
     h += `<div class="grid ${ui.quick ? 'paint' : ''}" id="grid">`;
     root.I18N.days[l].forEach(d => h += `<div class="dow">${d}</div>`);
     for (let i = 0; i < lead; i++) h += '<div></div>';
-    for (let d = 1; d <= days; d++) { const k = C.key(y, m, d), p = cellParts(k, today); h += `<div class="${p.cls}" data-k="${k}">${p.inner}</div>`; }
-    h += '</div>';
+    for (let d = 1; d <= days; d++) { const k = C.key(y, m, d), p = cellParts(k, today); h += `<div class="${p.cls}" style="${p.style}" data-k="${k}">${p.inner}</div>`; }
+    h += '</div>' + legendHtml(y, m);
     // Resumen del mes
     h += `<div class="card"><div class="row sp"><h2>${t('hoursWorked')} · ${monthName(m)}</h2>${help('horas')}</div>
       <div class="row"><div class="stat"><b>${C.fmtH(ms.total)}</b><span>${t('hoursWorked')}</span></div><div class="stat"><b>${C.fmtH(ms.night)}</b><span>${t('hoursNight')}</span></div></div>
       <div class="row" style="margin-top:8px"><div class="stat"><b>${C.fmtH(ms.wk)}</b><span>${t('hoursWeekend')}</span></div><div class="stat" style="background:var(--accent-soft)"><b>${C.fmtH(ms.extra)}</b><span>${t('hoursExtra')} (&gt; ${S().settings.refMes} h)</span></div></div></div>`;
+    const ca = C.carryOver(y, m)[m];
+    h += `<div class="card"><div class="row sp"><h2>Arrastre de horas</h2><button class="btn soft sm" data-act="carry">Ver el año</button></div>
+      <div class="kv"><span>Diferencia de ${monthName(m)} (frente a ${S().settings.refMes} h)</span><b style="color:${ca.dif < 0 ? 'var(--bad)' : 'var(--ok)'}">${ca.has ? (ca.dif >= 0 ? '+' : '') + C.fmtH(ca.dif) : '—'}</b></div>
+      <div class="kv"><span>Arrastre acumulado desde enero</span><b style="color:${ca.acc < 0 ? 'var(--bad)' : 'var(--ok)'}">${(ca.acc >= 0 ? '+' : '') + C.fmtH(ca.acc)}</b></div></div>`;
     const pct = Math.min(100, Math.round(ys.total / ys.annual * 100));
     h += `<div class="card"><div class="row sp"><h2>${t('yearHours')} ${y}</h2></div><div class="row sp small"><span>${C.fmtH(ys.total)} / ${ys.annual} h</span><span>${pct}%</span></div><div class="bar-track" style="margin:6px 0"><div class="bar-fill" style="width:${pct}%"></div></div>
       <div class="kv"><span>${t('vacLeft')}</span><b>${ys.vacLeft} / 31</b></div></div>`;
+    // Anotaciones del mes
+    const nkeys = Object.keys(S().notes).filter(k => k.startsWith(y + '-' + C.pad(m + 1))).sort();
+    h += `<div class="card"><h2>Anotaciones de ${monthName(m)}</h2>${nkeys.length ? nkeys.map(k => { const n = S().notes[k]; return `<div class="kv" data-k="${k}" data-act="openday" style="cursor:pointer"><span><b>${C.parseKey(k).getDate()}</b> · ${esc((n.text || '').trim() || '(solo fotos)').replace(/\n/g, ' · ')}${n.files.length ? ` <span class="muted small">📎${n.files.length}</span>` : ''}</span></div>`; }).join('') : '<div class="muted small">Toca un día para añadir una anotación.</div>'}</div>`;
     // Recordatorios del mes
     const rems = S().reminders.filter(r => r.date.startsWith(y + '-' + C.pad(m + 1))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
     h += `<div class="card"><h2>${t('reminders')}</h2>${rems.length ? rems.map(r => `<div class="kv"><span><b>${C.parseKey(r.date).getDate()}</b> · ${esc(r.time)} · ${esc(r.text)}</span><button class="link" data-act="rmrem" data-id="${r.id}">×</button></div>`).join('') : `<div class="muted small">${t('noReminders')}</div>`}</div>`;
@@ -152,12 +172,17 @@
     if (hol) h += `<div class="muted small" style="margin:-6px 0 8px;color:var(--holiday)">${esc(hol)}</div>`;
     h += `<div class="chips">` + S().schedules.map(s => `<button class="chip ${ids.includes(s.id) ? 'on' : ''}" data-act="dtoggle" data-k="${k}" data-id="${s.id}"><i style="background:${s.color}"></i><b>${esc(s.code || '')}</b> ${esc(s.name)} <span class="muted small">${s.start}-${s.end}</span></button>`).join('') + `</div>`;
     h += `<div class="chips" style="margin-top:10px">`;
-    [['V', t('vacation')], ['P', t('permit')], ['B', t('sick')], ['L', t('off')]].forEach(([c, n]) => h += `<button class="chip ${day.t === c ? 'on' : ''}" data-act="dtype" data-k="${k}" data-id="${c}">${n}</button>`);
+    Object.entries(C.TYPES).forEach(([c, ty]) => h += `<button class="chip ${day.t === c ? 'on' : ''}" data-act="dtype" data-k="${k}" data-id="${c}" title="${esc(ty.name)}">${ty.col ? `<i style="background:${C.COLORS[ty.col]};border:1px solid var(--line)"></i>` : ''}<b>${ty.code}</b></button>`);
     h += `<button class="chip" data-act="dclear" data-k="${k}">${t('clear')}</button></div>`;
     if (day.t === 'B') h += `<div class="seg"><button class="${(day.bt || 'enf') === 'enf' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="enf">Enfermedad</button><button class="${day.bt === 'acc' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="acc">Accidente laboral</button></div><div class="small muted">Se cobra según el art. 51 del convenio (orientativo).</div>`;
-    if (info.shifts.length || info.credit) h += `<div class="card small"><div class="kv"><span>${t('hoursWorked')}</span><b>${C.fmtH(info.worked + info.credit)}</b></div><div class="kv"><span>${t('hoursNight')}</span><b>${C.fmtH(info.night)}</b></div><div class="kv"><span>${t('hoursWeekend')}</span><b>${C.fmtH(info.wk)}</b></div></div>`;
-    h += `<label>${t('note')}</label><textarea id="ntext" placeholder="…">${esc(note.text)}</textarea><div id="nphotos">${await photosHtml(note.files, true)}</div>
-      <div class="row" style="margin-top:8px"><button class="btn soft sm" data-act="nfoto" data-k="${k}">Foto</button><button class="btn soft sm" data-act="nfile" data-k="${k}">Archivo</button><button class="btn sm" data-act="nsave" data-k="${k}">${t('save')}</button></div>`;
+    if (info.shifts.length) {
+      const role = C.dayRole(k);
+      h += `<label>Ese día haces de</label><div class="seg">${[['vs', 'Vigilante', ''], ['je', 'Jefe de equipo', 'naranja'], ['insp', 'Inspector', 'gris']].map(([r, n, c]) => `<button class="${role === r ? 'on' : ''}" data-act="drole" data-k="${k}" data-id="${r}">${c ? `<i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${C.COLORS[c]};border:1px solid var(--line);margin-right:4px"></i>` : ''}${n}</button>`).join('')}</div>`;
+    }
+    if (info.shifts.length || day.t) h += `<label class="chk" style="margin-top:8px"><input type="checkbox" data-daycambio="${k}" ${day.col === 'violeta' ? 'checked' : ''}> <span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${C.COLORS.violeta};vertical-align:-1px"></i> <b>Cambio de turno</b> (se sombrea en violeta)</span></label>`;
+    if (info.shifts.length || info.credit) h += `<div class="card small"><div class="kv"><span>${t('hoursWorked')}</span><b>${C.fmtH(info.worked + info.credit)}</b></div><div class="kv"><span>${t('hoursNight')}</span><b>${C.fmtH(info.night)}</b></div><div class="kv"><span>${t('hoursWeekend')}</span><b>${C.fmtH(info.wk)}</b></div>${info.lead ? `<div class="kv"><span>Horas de jefe de equipo</span><b>${C.fmtH(info.lead)}</b></div>` : ''}</div>`;
+    h += `<label>Anotación del día</label><textarea id="ntext" data-k="${k}" placeholder="Escribe aquí (puesto, compañero, incidencias, cambio de turno…). Se guarda sola.">${esc(note.text)}</textarea><div id="nphotos">${await photosHtml(note.files, true)}</div>
+      <div class="row" style="margin-top:8px"><button class="btn soft sm" data-act="nfoto" data-k="${k}">Foto</button><button class="btn soft sm" data-act="nfile" data-k="${k}">Archivo</button>${note.text || note.files.length ? `<button class="btn bad sm" data-act="ndel" data-k="${k}">${t('del')}</button>` : ''}</div>`;
     h += `<label>${t('reminders')}</label>${rems.map(r => `<div class="kv"><span>${esc(r.time)} · ${esc(r.text)}</span><button class="link" data-act="rmrem" data-id="${r.id}" data-k="${k}">×</button></div>`).join('')}
       <div class="row"><input type="time" id="rtime" value="08:00" style="width:110px"><input id="rtext" placeholder="${t('reminder')}"><button class="btn sm" data-act="addrem" data-k="${k}">${t('add')}</button></div>`;
     modal(h);
@@ -165,7 +190,7 @@
   }
   const reopenDay = () => ui.dayOpen && openDay(ui.dayOpen);
 
-  function setDay(k, fn, silent) { const s = S(); const d = Object.assign({}, s.days[k] || {}); fn(d); delete d.c; if (!(d.s && d.s.length) && !d.t) delete s.days[k]; else s.days[k] = d; C.save(silent); }
+  function setDay(k, fn, silent) { const s = S(); const d = Object.assign({}, s.days[k] || {}); fn(d); delete d.c; if (!(d.s && d.s.length)) delete d.role; if (!(d.s && d.s.length) && !d.t) delete s.days[k]; else s.days[k] = d; C.save(silent); }
 
   /* ---------- horarios ---------- */
   function openSched() {
@@ -183,9 +208,21 @@
       <label>Descanso no retribuido (minutos)</label><input type="number" id="sb" value="${s.brk || 0}" min="0" inputmode="numeric">
       <label>${t('color')}</label><div class="chips" id="pal">${PALETTE.map(c => `<button class="chip ${c === s.color ? 'on' : ''}" data-act="pal" data-c="${c}" style="padding:10px"><i style="background:${c};width:18px;height:18px"></i></button>`).join('')}</div>
       <label class="chk"><input type="checkbox" id="sg" ${s.gun ? 'checked' : ''}> ${t('withGun')} (plus de peligrosidad por hora)</label>
-      <label class="chk"><input type="checkbox" id="sl" ${s.lead ? 'checked' : ''}> ${t('teamLead')} (plus por hora)</label>
+      <label class="chk"><input type="checkbox" id="sl" ${s.lead ? 'checked' : ''}> ${t('teamLead')}: este horario siempre es de jefe de equipo</label>
       <div class="row" style="margin-top:14px"><button class="btn block" data-act="schedsave" data-id="${s.id}">${t('save')}</button>${s.id ? `<button class="btn bad" data-act="scheddel" data-id="${s.id}">${t('del')}</button>` : ''}</div>`);
     ui.palColor = s.color;
+  }
+
+  /* ---------- arrastre de horas del año ---------- */
+  function openCarry() {
+    const y = ui.y, rows = C.carryOver(y), ys = C.yearStats(y);
+    let h = `<div class="row sp"><h2>Arrastre de horas ${y}</h2><button class="icon" data-act="close">×</button></div>
+      <p class="small muted">Cada mes se compara con el cómputo mensual (${S().settings.refMes} h) y la diferencia se acumula. Las vacaciones cuentan 162/31 h por día, como en el Cuadrante.</p>
+      <table class="t"><tr><th>Mes</th><th>Horas</th><th>Dif.</th><th>Acumulado</th></tr>`;
+    rows.forEach(r => h += `<tr style="${r.has ? '' : 'color:var(--muted)'}"><td style="text-transform:capitalize">${monthName(r.m)}</td><td>${r.has ? C.fmtH(r.total) : '—'}</td><td style="color:${r.has ? (r.dif < 0 ? 'var(--bad)' : 'var(--ok)') : ''}">${r.has ? (r.dif >= 0 ? '+' : '') + C.fmtH(r.dif) : '—'}</td><td style="color:${r.acc < 0 ? 'var(--bad)' : 'var(--ok)'}"><b>${r.has ? (r.acc >= 0 ? '+' : '') + C.fmtH(r.acc) : ''}</b></td></tr>`);
+    h += `</table><div class="card small" style="margin-top:10px"><div class="kv"><span>Horas del año (sin vacaciones)</span><b>${C.fmtH(ys.total)} / ${ys.annual} h</b></div><div class="kv"><span>Te faltan</span><b>${C.fmtH(Math.max(0, ys.left))} h</b></div></div>
+      <button class="btn block" data-act="carrypdf">Exportar arrastre en PDF</button>`;
+    modal(h);
   }
 
   /* ---------- impresión del mes ---------- */
@@ -194,11 +231,11 @@
     let rows = '';
     ms.perDay.forEach((i, idx) => {
       const d = idx + 1, dt = new Date(y, m, d), nm = root.I18N.days[L()][C.dowMon(dt)];
-      const txt = i.t ? { V: t('vacation'), P: t('permit'), B: t('sick'), L: t('off') }[i.t] : (i.shifts.length ? C.dayCode(i.key) + ' · ' : '') + i.shifts.map(x => x.sc.start + '-' + x.sc.end).join(' + ');
-      rows += `<tr class="${C.isHoliday(i.key) || dt.getDay() % 6 === 0 ? 'hl' : ''}"><td>${d} ${nm}</td><td>${esc(txt)}</td><td class="r">${i.worked + i.credit ? C.fmtH(i.worked + i.credit) : ''}</td><td class="r">${i.night ? C.fmtH(i.night) : ''}</td><td class="r">${i.wk ? C.fmtH(i.wk) : ''}</td></tr>`;
+      const txt = i.t ? C.TYPES[i.t].code + ' · ' + C.TYPES[i.t].name : (i.shifts.length ? C.dayCode(i.key) + ' · ' : '') + i.shifts.map(x => x.sc.start + '-' + x.sc.end).join(' + ');
+      const pc = C.dayColor(i.key); rows += `<tr class="${!pc && (C.isHoliday(i.key) || dt.getDay() % 6 === 0) ? 'hl' : ''}" style="${pc ? 'background:' + C.COLORS[pc] + ';-webkit-print-color-adjust:exact;print-color-adjust:exact' : ''}"><td>${d} ${nm}</td><td>${esc(txt)}</td><td class="r">${i.worked + i.credit ? C.fmtH(i.worked + i.credit) : ''}</td><td class="r">${i.night ? C.fmtH(i.night) : ''}</td><td class="r">${i.wk ? C.fmtH(i.wk) : ''}</td><td>${esc(((S().notes[i.key] || {}).text || '').replace(/\n/g, ' · '))}</td></tr>`;
     });
-    $('#print').innerHTML = `<h1>${esc(t('app'))} · ${monthName(m)} ${y}</h1><table><tr><th>Día</th><th>Horario</th><th class="r">Horas</th><th class="r">Noct.</th><th class="r">Fin sem./fest.</th></tr>${rows}
-      <tr><th colspan="2">Total</th><th class="r">${C.fmtH(ms.total)}</th><th class="r">${C.fmtH(ms.night)}</th><th class="r">${C.fmtH(ms.wk)}</th></tr></table>
+    $('#print').innerHTML = `<h1>${esc(t('app'))} · ${monthName(m)} ${y}</h1><table><tr><th>Día</th><th>Horario</th><th class="r">Horas</th><th class="r">Noct.</th><th class="r">Fin sem./fest.</th><th>Anotaciones</th></tr>${rows}
+      <tr><th colspan="2">Total</th><th class="r">${C.fmtH(ms.total)}</th><th class="r">${C.fmtH(ms.night)}</th><th class="r">${C.fmtH(ms.wk)}</th><th>${ms.lead ? 'Jefe de equipo: ' + C.fmtH(ms.lead) + ' h' : ''}</th></tr></table>
       <p>Horas extra (más de ${S().settings.refMes} h): ${C.fmtH(ms.extra)} · Vacaciones: ${ms.vac} d · Permisos: ${ms.permit} d · Baja: ${ms.sick} d</p>`;
     if (android() && android().printPage) android().printPage(); else window.print();
   }
@@ -224,7 +261,7 @@
     const now = new Date(), nx = C.nextShift(now), l = L();
     const week = []; const mon = C.addDays(now, -C.dowMon(now));
     for (let i = 0; i < 7; i++) { const d = C.addDays(mon, i), k = C.keyOf(d), inf = C.dayInfo(k);
-      week.push({ d: root.I18N.days[l][i], n: d.getDate(), today: k === C.keyOf(now), hol: C.isHoliday(k), txt: inf.t ? { V: 'Vac', P: 'Perm', B: 'Baja', L: 'Libre' }[inf.t] : C.dayCode(k), color: inf.shifts[0] ? inf.shifts[0].sc.color : '' }); }
+      week.push({ d: root.I18N.days[l][i], n: d.getDate(), today: k === C.keyOf(now), hol: C.isHoliday(k), txt: C.dayCode(k), bg: C.dayColor(k) ? C.COLORS[C.dayColor(k)] : '', color: inf.shifts[0] ? inf.shifts[0].sc.color : '' }); }
     const ms = C.monthStats(now.getFullYear(), now.getMonth());
     const notes = Object.keys(S().notes).filter(k => k >= C.keyOf(now)).sort().slice(0, 3).map(k => k.slice(8) + '/' + k.slice(5, 7) + ': ' + (S().notes[k].text || '').slice(0, 40));
     return {
@@ -264,10 +301,12 @@
       const s = S(); const i = s.schedules.findIndex(x => x.id === id); if (i >= 0) s.schedules[i] = o; else s.schedules.push(o); C.save(); openSched();
     },
     scheddel: el => confirmBox('¿Borrar este horario? Se quitará de los días donde esté.', () => { const s = S(); s.schedules = s.schedules.filter(x => x.id !== el.dataset.id); Object.values(s.days).forEach(d => d.s = (d.s || []).filter(i => i !== el.dataset.id)); C.save(); openSched(); }),
-    dtoggle: el => { setDay(el.dataset.k, d => { d.s = d.s || []; const i = d.s.indexOf(el.dataset.id); if (i >= 0) d.s.splice(i, 1); else d.s.push(el.dataset.id); if (d.t === 'V' || d.t === 'L' || d.t === 'B') d.t = null; }); reopenDay(); },
-    dtype: el => { setDay(el.dataset.k, d => { if (d.t === el.dataset.id) { d.t = null; delete d.bt; } else { d.t = el.dataset.id; if (d.t === 'B') d.bt = d.bt || 'enf'; if (d.t !== 'P') d.s = []; } }); reopenDay(); },
+    dtoggle: el => { setDay(el.dataset.k, d => { d.s = d.s || []; const i = d.s.indexOf(el.dataset.id); if (i >= 0) d.s.splice(i, 1); else d.s.push(el.dataset.id); d.t = null; delete d.bt; }); reopenDay(); },
+    dtype: el => { setDay(el.dataset.k, d => { if (d.t === el.dataset.id) { d.t = null; delete d.bt; } else { d.t = el.dataset.id; if (d.t === 'B') d.bt = d.bt || 'enf'; else delete d.bt; d.s = []; } }); reopenDay(); },
+    drole: el => { const k = el.dataset.k, s = S(), d = s.days[k]; if (!d) return; if (el.dataset.id === (s.settings.role || 'vs')) delete d.role; else d.role = el.dataset.id; C.save(true); reopenDay(); },
     dbt: el => { setDay(el.dataset.k, d => d.bt = el.dataset.id); reopenDay(); },
     dclear: el => { const s = S(); delete s.days[el.dataset.k]; C.save(); reopenDay(); },
+    ndel: el => confirmBox('¿Borrar la anotación y sus fotos?', () => { const s = S(), n = s.notes[el.dataset.k]; if (n) { n.files.forEach(f => Files.del(f)); delete s.notes[el.dataset.k]; } C.save(); openDay(el.dataset.k); }),
     nsave: el => { const k = el.dataset.k, s = S(), n = s.notes[k] || { text: '', files: [] }; n.text = $('#ntext').value; if (!n.text.trim() && !n.files.length) delete s.notes[k]; else s.notes[k] = n; C.save(); toast(t('save') + ' ✓'); },
     nfoto: async el => { const ids = await pickFiles(true); addNoteFiles(el.dataset.k, ids); },
     nfile: async el => { const ids = await pickFiles(false); addNoteFiles(el.dataset.k, ids); },
@@ -280,10 +319,13 @@
     },
     addrem: el => { const k = el.dataset.k, tx = $('#rtext').value.trim() || t('reminder'); S().reminders.push({ id: uid(), date: k, time: $('#rtime').value || '08:00', text: tx }); C.save(); reopenDay(); toast(t('reminder') + ' ✓'); },
     rmrem: el => { const s = S(); s.reminders = s.reminders.filter(r => r.id !== el.dataset.id); C.save(); if (el.dataset.k) reopenDay(); },
-    pdfmonth: printMonth,
+    pdfmonth: () => root.PdfOut.run(() => root.PdfOut.monthPdf(ui.y, ui.m)),
+    carry: openCarry,
+    carrypdf: () => root.PdfOut.run(() => root.PdfOut.carryPdf(ui.y)),
+    openday: el => openDay(el.dataset.k),
     help: el => root.UI2.openHelp(el && el.dataset ? el.dataset.topic : null)
   });
-  async function addNoteFiles(k, ids) { const s = S(), n = s.notes[k] || { text: $('#ntext') ? $('#ntext').value : '', files: [] }; n.files.push(...ids); s.notes[k] = n; C.save(); reopenDay(); }
+  async function addNoteFiles(k, ids) { const s = S(), n = s.notes[k] || { text: '', files: [] }; if ($('#ntext')) n.text = $('#ntext').value; n.files.push(...ids); s.notes[k] = n; C.save(); reopenDay(); }
 
   document.addEventListener('click', e => {
     const o = e.target.closest('[data-open]'); if (o && !e.target.closest('.x')) return openFile(o.dataset.open);
@@ -300,12 +342,12 @@
     setDay(k, d => {
       const q = ui.quick;
       if (q === 'X') { delete d.s; d.t = null; delete d.bt; return; }
-      if (q === 'V' || q === 'L') { d.s = []; d.t = q; delete d.bt; return; }
+      if (C.TYPES[q]) { d.s = []; d.t = q; if (q === 'B') d.bt = d.bt || 'enf'; else delete d.bt; return; }
       d.t = null; delete d.bt; d.s = d.s || [];
       if (add) { if (!d.s.includes(q)) d.s.push(q); } else d.s = [q];
     }, true);
     const el = document.querySelector('.cell[data-k="' + k + '"]');   // se actualiza la celda sin sustituirla, para no cortar el gesto
-    if (el) { const p = cellParts(k, C.keyOf(new Date())); el.className = p.cls; el.innerHTML = p.inner; }
+    if (el) { const p = cellParts(k, C.keyOf(new Date())); el.className = p.cls; el.setAttribute('style', p.style); el.innerHTML = p.inner; }
     dirty = true;
   }
   const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest('.cell[data-k]'); return c && c.dataset.k; };
@@ -313,7 +355,15 @@
   document.addEventListener('pointermove', e => { if (painting) paint(cellAt(e.clientX, e.clientY)); });
   const stopPaint = () => { painting = false; if (dirty) { dirty = false; C.save(); } };
   document.addEventListener('pointerup', stopPaint); document.addEventListener('pointercancel', stopPaint);
-  document.addEventListener('input', e => { if (e.target.id === 'qadd') ui.add = e.target.checked; });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'qadd') ui.add = e.target.checked;
+    if (e.target.id === 'ntext') { clearTimeout(ui.nt); const k = e.target.dataset.k, v = e.target.value; ui.nt = setTimeout(() => saveNote(k, v), 500); }
+  });
+  function saveNote(k, text) { const s = S(), n = s.notes[k] || { text: '', files: [] }; n.text = text; if (!n.text.trim() && !n.files.length) delete s.notes[k]; else s.notes[k] = n; C.save(true); }
+  document.addEventListener('change', e => {
+    const el = e.target; if (!el.dataset || el.dataset.daycambio === undefined) return;
+    const s = S(), d = s.days[el.dataset.daycambio]; if (!d) return; if (el.checked) d.col = 'violeta'; else delete d.col; C.save(true); reopenDay();
+  });
 
   /* ---------- arranque ---------- */
   root.UI = { ui, acts, t, esc, uid, Files, fileUrl, photosHtml, pickFiles, toast, modal, closeModal, confirmBox, render, fmtDate, monthName, help, openFile, syncNative, sha, android };

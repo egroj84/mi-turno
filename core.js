@@ -4,6 +4,26 @@
   const D = root.DATA;
   const LS_KEY = 'miturno.v1';
 
+  /* Turnos, estados y colores iguales que en la app CUADRANTE (config.turnos y leyenda de CUADRANTE_2027.json) */
+  const CUAD_TURNOS = [
+    ['M', 'Mañana', '06:00', '14:00', '#1a738c'], ['A', 'Mañana 12 h', '06:00', '18:00', '#0f5566'], ['M1', 'Mañana (M1)', '07:00', '15:00', '#4fb0c8'],
+    ['M2', 'Mañana + tarde', '06:00', '22:00', '#2f7d5b'], ['T', 'Tarde', '14:00', '22:00', '#d9a72b'], ['T1', 'Tarde (T1)', '15:00', '23:00', '#e8c25a'],
+    ['T2', 'Tarde + noche', '14:00', '06:00', '#c4703a'], ['N', 'Noche', '22:00', '06:00', '#17324d'], ['B', 'Noche 12 h', '18:00', '06:00', '#3b4f7a'],
+    ['M/HS', 'Mañana / H. sindicales', '06:00', '14:00', '#b91c1c'], ['T/HS', 'Tarde / H. sindicales', '14:00', '22:00', '#b91c1c'], ['N/HS', 'Noche / H. sindicales', '22:00', '06:00', '#b91c1c']
+  ];
+  const sid = code => 'c_' + code.replace(/[^A-Za-z0-9]/g, '');
+  // Estados del día (sin turno): código que se ve, nombre y color de la leyenda del Cuadrante
+  const TYPES = {
+    V: { code: 'V', name: 'Vacaciones', col: 'oliva' }, P: { code: 'PR', name: 'Permiso retribuido', col: 'verde' }, B: { code: 'IT', name: 'Incapacidad temporal', col: 'amarillo' },
+    HS: { code: 'HS', name: 'Horas sindicales', col: 'rojo' }, HSD: { code: 'HSD', name: 'H. sindicales (descanso)', col: '' }, AP: { code: 'AP', name: 'Asuntos propios', col: '' },
+    PNR: { code: 'PNR', name: 'Permiso no retribuido', col: 'cian' }, L: { code: 'L', name: 'Libre', col: '' }
+  };
+  // Colores de la leyenda del Cuadrante: naranja JOTA, amarillo IT, rojo HS, verde PR, oliva VAC, violeta CAMBIO, gris INSPECTOR, cian PNR
+  const COLORS = { naranja: '#ffdbb8', amarillo: '#fff1a8', rojo: '#f9cfcf', verde: '#d4f0d8', oliva: '#e8edc2', violeta: '#e3d6fa',   // naranja, oliva y violeta medidos en los PDF del Cuadrante
+    gris: '#dfe3e8', cian: '#cfeef4' };
+  const COLOR_NAMES = { naranja: 'Jefe de equipo', amarillo: 'IT', rojo: 'HS', verde: 'PR', oliva: 'Vacaciones', violeta: 'Cambio', gris: 'Inspector', cian: 'PNR' };
+  const ROLE_COLOR = { je: 'naranja', insp: 'gris' };
+
   const defaults = () => ({
     v: 1,
     settings: {
@@ -13,16 +33,16 @@
       prorrata: false, contratoTemporal: false, irpf: 10,
       refMes: 162, jornadaAnual: 1782, pin: null, bio: false, manualSeen: false,
       theme: 'auto',
+      tip: '', role: 'vs',     // categoría en el cuadrante: 'vs' vigilante | 'je' jefe de equipo | 'insp' inspector (cada día se puede cambiar)
+      diasDescanso: 97, horasJornada: 8,
+      // Horas que cuenta cada estado (vacío = cálculo automático: V 162/31, IT 1.782/(días del año − 31))
+      stateHours: { V: '', P: 4.78, B: '', HS: 8, HSD: 0, AP: 0, PNR: 0, L: 0 },
       importName: '', importClearBlank: true,
       // Código del cuadrante -> id de horario, o V (vacaciones), L (libre), P (permiso), B (baja), '-' (ignorar)
-      importMap: { M: 's1', M1: 's1', M2: 's1', T: 's2', T1: 's2', T2: 's2', N: 's3', N1: 's3', V: 'V', VAC: 'V', L: 'L', D: 'L', DL: 'L', DS: 'L', LIB: 'L', AP: 'P', IT: 'B', BAJA: 'B', PNR: '-' }
+      importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', VAC: 'V', PR: 'P', IT: 'B', BAJA: 'B', HS: 'HS', HSD: 'HSD', AP: 'AP', PNR: 'PNR', L: 'L', D: 'L', DL: 'L', DS: 'L', LIB: 'L' })
     },
-    schedules: [
-      { id: 's1', code: 'M', name: 'Mañana', color: '#1a738c', start: '06:00', end: '14:00', brk: 0, gun: false, lead: false },
-      { id: 's2', code: 'T', name: 'Tarde', color: '#d9a72b', start: '14:00', end: '22:00', brk: 0, gun: false, lead: false },
-      { id: 's3', code: 'N', name: 'Noche', color: '#17324d', start: '22:00', end: '06:00', brk: 0, gun: false, lead: false }
-    ],
-    days: {},      // 'YYYY-MM-DD' -> { s:[ids], t:null|'V'|'P'|'B'|'L', bt:'enf'|'acc', c:'código del cuadrante' }
+    schedules: CUAD_TURNOS.map(([code, name, start, end, color]) => ({ id: sid(code), code, name, color, start, end, brk: 0, gun: false, lead: false })),
+    days: {},      // 'YYYY-MM-DD' -> { s:[ids], t: clave de TYPES, bt:'enf'|'acc', c:'código del cuadrante', role:'vs'|'je'|'insp', col: color de la leyenda o 'sin' }
     notes: {},     // 'YYYY-MM-DD' -> { text, files:[fileId] }
     reminders: [], // { id, date, time, text }
     items: [],     // carpeta profesional: { id, cat, title, number, expires, notes, files:[fileId] }
@@ -32,7 +52,16 @@
 
   const schedCode = name => (String(name || '').trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 3) || '?');
   // Código que se ve en el calendario: el del cuadrante si el día vino del PDF; si no, el de cada horario
-  function dayCode(k) { const d = state.days[k]; if (!d) return ''; if (d.c) return d.c; return (d.s || []).map(id => { const sc = state.schedules.find(x => x.id === id); return sc ? (sc.code || schedCode(sc.name)) : ''; }).filter(Boolean).join('/'); }
+  function dayCode(k) { const d = state.days[k]; if (!d) return ''; if (d.t && TYPES[d.t]) return TYPES[d.t].code; if (d.c) return d.c; return (d.s || []).map(id => { const sc = state.schedules.find(x => x.id === id); return sc ? (sc.code || schedCode(sc.name)) : ''; }).filter(Boolean).join('/'); }
+  function dayRole(k) { const d = state.days[k] || {}; return d.role || state.settings.role || 'vs'; }
+  // Color de fondo del día, con la misma prioridad que el Cuadrante: color puesto a mano (o «sin relleno») > estado > categoría
+  function dayColor(k) {
+    const d = state.days[k]; if (!d) return '';
+    if (d.col === 'sin') return ''; if (d.col && COLORS[d.col]) return d.col;
+    if (d.t && TYPES[d.t]) return TYPES[d.t].col;
+    if (d.s && d.s.length) return ROLE_COLOR[dayRole(k)] || '';
+    return '';
+  }
   let state = defaults();
   const listeners = [];
 
@@ -44,8 +73,12 @@
         state = Object.assign(d, s);
         state.settings = Object.assign(d.settings, s.settings || {});
         state.settings.custom = Object.assign(d.settings.custom, (s.settings || {}).custom || {});
+        state.settings.lang = 'es';
+        state.settings.stateHours = Object.assign({}, d.settings.stateHours, (s.settings || {}).stateHours || {});
         state.settings.importMap = Object.assign({}, d.settings.importMap, (s.settings || {}).importMap || {});
         state.schedules.forEach(sc => { if (!sc.code) sc.code = schedCode(sc.name); });
+        if (s.settings && s.settings.lead === 'always' && !s.settings.role) state.settings.role = 'je';
+        Object.values(state.days).forEach(d => { if (d.lead) { d.role = 'je'; delete d.lead; } });
       }
     } catch (e) { state = defaults(); }
     return state;
@@ -102,7 +135,7 @@
     const t = s.level === 'custom' ? s.custom : D.vig[y];
     return {
       base: +t.base || 0, pel: +t.pel || 0, transp: +t.transp || 0, vest: +t.vest || 0,
-      quin: D.quinquenio[y], noct: D.nocturno[y], fin: D.finde[y], arma: D.arma[y], jefe: D.jefeEquipo[y], noche: D.nochebuena[y]
+      quin: D.quinquenio[y], noct: D.nocturno[y], fin: D.finde[y], arma: D.arma[y], jefe: s.level === 'custom' ? r2((+t.base || 0) * 0.10 / D.jornadaMensual) : D.jefeEquipo[y], noche: D.nochebuena[y]
     };
   }
   function antiguedad(year) {
@@ -137,7 +170,7 @@
   }
 
   /* ---------- día y mes ---------- */
-  function annualPerDayLicense(year) { return state.settings.jornadaAnual / (daysInYear(year) - D.descansoAnual - D.vacDias); }
+  function annualPerDayLicense(year) { return state.settings.jornadaAnual / (daysInYear(year) - (+state.settings.diasDescanso || 97) - D.vacDias); }
   function annualPerDaySick(year) { return state.settings.jornadaAnual / (daysInYear(year) - D.vacDias); }
   const vacHoursPerDay = () => state.settings.refMes / D.vacDias;
 
@@ -151,36 +184,56 @@
       r.worked += st.hours; r.night += st.night; r.wk += st.wk;
       r.nightPay += st.night >= 4 ? Math.min(st.hours, 8) : st.night;
       if (sc.gun) r.gun += st.hours;
-      if (sc.lead) r.lead += st.hours;
+      if (sc.lead || dayRole(k) === 'je') r.lead += st.hours;          // jefe de equipo: por horario, por categoría o marcado en el día
       const md = k.slice(5);
       if ((md === '12-24' || md === '12-31') && st.nbCover) r.nb = true;
     });
     const y = +k.slice(0, 4);
-    if (r.t === 'V') r.credit = vacHoursPerDay();
-    else if (r.t === 'P') r.credit = r.worked ? Math.min(r.worked, annualPerDayLicense(y)) : 0; // en día libre no suma (art. 52.7 a)
-    else if (r.t === 'B') r.credit = annualPerDaySick(y);
-    if (r.t === 'P') { r.worked = 0; r.night = 0; r.wk = 0; r.nightPay = 0; r.gun = 0; r.lead = 0; r.nb = false; }
-    if (r.t === 'V' || r.t === 'B') { r.worked = 0; r.night = 0; r.wk = 0; r.nightPay = 0; r.gun = 0; r.lead = 0; r.nb = false; }
+    // Cómputo igual que en el Cuadrante: V = 162/31, PR = 1.782/(días del año − descanso − 31), IT = 1.782/(días del año − 31), HS = jornada
+    const sh = state.settings.stateHours || {}, fixed = v => v !== '' && v !== null && v !== undefined && !isNaN(+v);
+    if (r.t) {
+      if (fixed(sh[r.t])) r.credit = +sh[r.t];
+      else if (r.t === 'V') r.credit = vacHoursPerDay();
+      else if (r.t === 'P') r.credit = annualPerDayLicense(y);
+      else if (r.t === 'B') r.credit = annualPerDaySick(y);
+      else if (r.t === 'HS') r.credit = +state.settings.horasJornada || 8;
+    }
+    if (r.t) { r.worked = 0; r.night = 0; r.wk = 0; r.nightPay = 0; r.gun = 0; r.lead = 0; r.nb = false; r.shifts = []; }
     return r;
   }
 
   function monthStats(y, m) {
-    const out = { worked: 0, night: 0, wk: 0, nightPay: 0, gun: 0, lead: 0, credit: 0, nb: 0, vac: 0, permit: 0, sick: 0, off: 0, days: dim(y, m), perDay: [] };
+    const out = { worked: 0, night: 0, wk: 0, nightPay: 0, gun: 0, lead: 0, credit: 0, nb: 0, vac: 0, permit: 0, sick: 0, off: 0, byType: {}, days: dim(y, m), perDay: [] };
     for (let d = 1; d <= out.days; d++) {
       const k = key(y, m, d), i = dayInfo(k);
       out.perDay.push(i);
       out.worked += i.worked; out.night += i.night; out.wk += i.wk; out.nightPay += i.nightPay; out.gun += i.gun; out.lead += i.lead; out.credit += i.credit;
       if (i.nb) out.nb++;
+      if (i.t) out.byType[i.t] = (out.byType[i.t] || 0) + 1;
       if (i.t === 'V') out.vac++; else if (i.t === 'P') out.permit++; else if (i.t === 'B') out.sick++; else if (i.t === 'L') out.off++;
     }
     out.total = out.worked + out.credit;
     out.extra = Math.max(0, out.total - state.settings.refMes);
     return out;
   }
+  // Como en el Cuadrante: la jornada anual (1.782 h) ya descuenta las vacaciones, así que el año compara las horas sin las de vacaciones
   function yearStats(y) {
-    let worked = 0, credit = 0, vac = 0;
-    for (let m = 0; m < 12; m++) { const s = monthStats(y, m); worked += s.worked; credit += s.credit; vac += s.vac; }
-    return { worked, credit, total: worked + credit, vac, vacLeft: D.vacDias - vac, annual: state.settings.jornadaAnual, left: state.settings.jornadaAnual - (worked + credit) };
+    let worked = 0, credit = 0, vac = 0, vacH = 0;
+    for (let m = 0; m < 12; m++) { const s = monthStats(y, m); worked += s.worked; credit += s.credit; vac += s.vac; vacH += s.perDay.filter(i => i.t === 'V').reduce((a, i) => a + i.credit, 0); }
+    const total = worked + credit - vacH;
+    return { worked, credit, total, vac, vacLeft: D.vacDias - vac, annual: state.settings.jornadaAnual, left: state.settings.jornadaAnual - total };
+  }
+  // Arrastre de horas: cada mes se compara con el cómputo mensual (162 h) y la diferencia se va acumulando.
+  // Con las vacaciones contadas a 162/31 h por día, a final de año el arrastre equivale a comparar con las 1.782 h.
+  function carryOver(y, upTo) {
+    const ref = +state.settings.refMes || 162, rows = []; let acc = 0;
+    const last = upTo === undefined ? 11 : upTo;
+    for (let m = 0; m <= last; m++) {
+      const s = monthStats(y, m), has = s.perDay.some(i => i.shifts.length || i.t || i.credit);
+      const dif = has ? s.total - ref : 0; if (has) acc += dif;
+      rows.push({ m, has, total: s.total, ref, dif, acc, night: s.night, wk: s.wk, vac: s.vac });
+    }
+    return rows;
   }
 
   /* ---------- bajas ---------- */
@@ -226,6 +279,7 @@
     });
     bajaRed = r2(bajaRed);
 
+    const pnrDias = (ms.byType.PNR || 0), pnr = r2(pnrDias * (P.base + pelMes + A + P.transp + P.vest) / 30);   // permiso no retribuido
     const pagaMes = [2, 6, 11].includes(m);               // marzo, julio y diciembre
     const pagaPaid = s.prorrata ? (ordPaga * 3) / 12 : (pagaMes ? ordPaga : 0);
 
@@ -235,8 +289,9 @@
     ];
     if (s.prorrata) rows.push(['paga', r2(pagaPaid)]); else if (pagaMes) rows.push(['paga', r2(pagaPaid)]);
     if (bajaRed) rows.push(['baja', -bajaRed]);
+    if (pnr) rows.push(['pnr', -pnr]);
     const gross = r2(rows.reduce((a, r) => a + r[1], 0));
-    const salarial = P.base + pelMes + A + nocturno + finde + extra + jefe + noche + otros - bajaRed;
+    const salarial = P.base + pelMes + A + nocturno + finde + extra + jefe + noche + otros - bajaRed - pnr;
     const baseCC = Math.min(salarial + (ordPaga * 3) / 12, D.ss.topeMax);
     const des = s.contratoTemporal ? D.ss.desTemp : D.ss.desIndef;
     const ssCC = r2(baseCC * D.ss.cc / 100), ssMEI = r2(baseCC * D.ss.mei / 100), ssDes = r2(baseCC * des / 100), ssFP = r2(baseCC * D.ss.fp / 100);
@@ -291,10 +346,10 @@
   }
 
   root.Core = {
-    load, save, get, onChange, replaceState, defaults, dayCode, schedCode,
+    load, save, get, onChange, replaceState, defaults, dayCode, schedCode, dayRole, dayColor, TYPES, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
     pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
     holidays, isHoliday, holidayName, clearHolidayCache, isWeekendOrHoliday,
-    pay, antiguedad, schedById, shiftStats, dayInfo, monthStats, yearStats, bajaMap, sickPct, payroll, finiquito, expiring, nextShift,
+    pay, antiguedad, schedById, shiftStats, dayInfo, monthStats, yearStats, carryOver, bajaMap, sickPct, payroll, finiquito, expiring, nextShift,
     vacHoursPerDay, annualPerDayLicense, annualPerDaySick
   };
 })(typeof window !== 'undefined' ? window : globalThis);
