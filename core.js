@@ -35,7 +35,7 @@
       tip: '', role: 'vs',     // categoría en el cuadrante: 'vs' vigilante | 'je' jefe de equipo | 'insp' inspector (cada día se puede cambiar)
       diasDescanso: 97, horasJornada: 8,
       // Horas que cuenta cada estado (vacío = cálculo automático: IT 1.782/(días del año − 31)). Las vacaciones no computan: rebajan el cómputo del mes.
-      stateHours: { V: 0, P: 4.78, B: '', HS: 8, AP: 0, PNR: 0, L: 0 },
+      stateHours: { V: 0, P: 7.48, B: '', HS: 8, AP: 0, PNR: 0, L: 0 },
       importName: '', importClearBlank: true,
       // Código del cuadrante -> id de horario, o V (vacaciones), L (libre), P (permiso), B (baja), '-' (ignorar)
       importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', PR: 'P', IT: 'B', HS: 'HS', AP: 'AP', PNR: 'PNR', L: 'L' })
@@ -75,6 +75,7 @@
         state.settings.lang = 'es';
         state.settings.stateHours = Object.assign({}, ds.stateHours, (s.settings || {}).stateHours || {});
         state.settings.stateHours.V = 0;   // las vacaciones nunca computan horas
+        if (+state.settings.stateHours.P === 4.78) state.settings.stateHours.P = 7.48;   // corrección v2.3: el PR computa 7,48 h
         state.settings.importMap = Object.assign({}, ds.importMap, (s.settings || {}).importMap || {});
         state.schedules.forEach(sc => { if (!sc.code) sc.code = schedCode(sc.name); });
         if (s.settings && s.settings.lead === 'always' && !s.settings.role) state.settings.role = 'je';
