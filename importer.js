@@ -313,6 +313,7 @@
     const map = S().settings.importMap;
     const mon = root.I18N.months.es;
     let h = `<div class="row sp"><h2>Importar cuadrante</h2><button class="icon" data-act="close">×</button></div>
+      <div class="alert"><b>Comprueba la importación.</b> La lectura del PDF es automática y puede fallar: antes de aplicar, revisa día a día que la tabla de abajo coincide con tu PDF (mes, fila, códigos y vacaciones). Después, compara el calendario con el PDF.</div>
       <div class="row"><select id="imM">${mon.map((n, i) => `<option value="${i}" ${i === a.month ? 'selected' : ''}>${n}</option>`).join('')}</select><input id="imY" type="number" value="${a.year}" style="width:100px"></div>
       ${a.n !== dim ? `<div class="alert">El PDF tiene ${a.n} días y ${mon[a.month]} tiene ${dim}. Revisa el mes.</div>` : ''}`;
     if (vacN) h += `<div class="alert">Incluye la fila «VACACIONES» del cuadrante: ${vacN} día(s) de vacaciones.</div>`;
@@ -349,7 +350,7 @@
     }
     const u = U(); u.closeModal(); u.ui.y = a.year; u.ui.m = a.month; u.ui.tab = 'cal';
     C.save();
-    u.toast(`${n} días importados` + (unknown.size ? ` · sin asignar: ${[...unknown].join(', ')}` : ''));
+    u.toast(`${n} días importados · compáralos con tu PDF` + (unknown.size ? ` · sin asignar: ${[...unknown].join(', ')}` : ''));
   }
 
   // Color de la casilla en el Cuadrante -> rol del día o color propio

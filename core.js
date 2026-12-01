@@ -54,10 +54,10 @@
   // Código que se ve en el calendario: el del cuadrante si el día vino del PDF; si no, el de cada horario
   function dayCode(k) { const d = state.days[k]; if (!d) return ''; if (d.t && TYPES[d.t]) return TYPES[d.t].code; if (d.c) return d.c; return (d.s || []).map(id => { const sc = state.schedules.find(x => x.id === id); return sc ? (sc.code || schedCode(sc.name)) : ''; }).filter(Boolean).join('/'); }
   function dayRole(k) { const d = state.days[k] || {}; return d.role || state.settings.role || 'vs'; }
-  // Color de fondo del día, con la misma prioridad que el Cuadrante: color puesto a mano (o «sin relleno») > estado > categoría
+  // Color de fondo del día: SOLO V, PR, PNR, HS, IT, jefe de equipo e inspector. Todo lo demás (cambios, fines de semana, festivos…) va sin fondo.
   function dayColor(k) {
     const d = state.days[k]; if (!d) return '';
-    if (d.col === 'sin') return ''; if (d.col && COLORS[d.col]) return d.col;
+    if (d.col === 'sin') return '';
     if (d.t && TYPES[d.t]) return TYPES[d.t].col;
     if (d.s && d.s.length) return ROLE_COLOR[dayRole(k)] || '';
     return '';

@@ -45,8 +45,6 @@ button{font:inherit;color:inherit}
 .cell{position:relative;min-width:0;overflow:hidden;min-height:54px;border-radius:10px;background:var(--card);border:1px solid var(--line);padding:3px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .cell.out{opacity:.35}
 .cell .n{font-size:13px;font-weight:700}
-.cell.we{background:var(--weekend)}
-.cell.hol{background:var(--holiday-bg)}
 .cell.tint,.cell.tint .code{color:#17324d}
 .cell.tint.hol .n,.cell.tint.we .n{color:#b91c1c}
 .legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 2px 0;font-size:12px;color:var(--muted)}
@@ -61,6 +59,7 @@ button{font:inherit;color:inherit}
 .cell .dots{position:absolute;top:3px;right:4px;display:flex;gap:2px}
 .cell .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .cell .dot.r{background:var(--primary)}
+.cell .dot.cb{background:#7c3aed}
 .cell .je{position:absolute;left:3px;top:3px;font-size:8px;font-weight:800;color:#fff;background:var(--ink);border-radius:4px;padding:0 3px;line-height:11px}
 .cell .nt{font-size:9px;line-height:1.15;color:var(--accent);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 2px}
 .cell .dots{align-items:center}

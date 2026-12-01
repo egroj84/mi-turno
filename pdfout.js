@@ -67,7 +67,7 @@
       const d = idx + 1, dt = new Date(y, m, d), hol = C.isHoliday(i.key), we = dt.getDay() === 0 || dt.getDay() === 6, col = C.dayColor(i.key);
       const code = C.dayCode(i.key), hor = i.t ? C.TYPES[i.t].name : i.shifts.map(x => x.sc.start + '-' + x.sc.end).join(' + ');
       const note = ((S().notes[i.key] || {}).text || '') + (hol ? (S().notes[i.key] && S().notes[i.key].text ? ' · ' : '') + C.holidayName(i.key) : '');
-      return { cells: [d + ' ' + DOW[C.dowMon(dt)], code, hor, fh(i.worked + i.credit), fh(i.night), fh(i.wk), note], bg: col ? C.COLORS[col] : hol ? HOL : we ? WEEKEND : null, color: [hol || we ? '#B91C1C' : null] };
+      return { cells: [d + ' ' + DOW[C.dowMon(dt)], code, hor, fh(i.worked + i.credit), fh(i.night), fh(i.wk), note], bg: col ? C.COLORS[col] : null, color: [hol || we ? '#B91C1C' : null] };
     });
     rows.push({ cells: ['TOTAL', '', '', C.fmtH(ms.total), C.fmtH(ms.night), C.fmtH(ms.wk), ''], bold: true, bg: '#F2F5FA' });
     ctx.table(cols, rows);
