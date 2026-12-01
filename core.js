@@ -8,14 +8,13 @@
   const CUAD_TURNOS = [
     ['M', 'Mañana', '06:00', '14:00', '#1a738c'], ['A', 'Mañana 12 h', '06:00', '18:00', '#0f5566'], ['M1', 'Mañana (M1)', '07:00', '15:00', '#4fb0c8'],
     ['M2', 'Mañana + tarde', '06:00', '22:00', '#2f7d5b'], ['T', 'Tarde', '14:00', '22:00', '#d9a72b'], ['T1', 'Tarde (T1)', '15:00', '23:00', '#e8c25a'],
-    ['T2', 'Tarde + noche', '14:00', '06:00', '#c4703a'], ['N', 'Noche', '22:00', '06:00', '#17324d'], ['B', 'Noche 12 h', '18:00', '06:00', '#3b4f7a'],
-    ['M/HS', 'Mañana / H. sindicales', '06:00', '14:00', '#b91c1c'], ['T/HS', 'Tarde / H. sindicales', '14:00', '22:00', '#b91c1c'], ['N/HS', 'Noche / H. sindicales', '22:00', '06:00', '#b91c1c']
+    ['T2', 'Tarde + noche', '14:00', '06:00', '#c4703a'], ['N', 'Noche', '22:00', '06:00', '#17324d'], ['B', 'Noche 12 h', '18:00', '06:00', '#3b4f7a']
   ];
   const sid = code => 'c_' + code.replace(/[^A-Za-z0-9]/g, '');
   // Estados del día (sin turno): código que se ve, nombre y color de la leyenda del Cuadrante
   const TYPES = {
     V: { code: 'V', name: 'Vacaciones', col: 'oliva' }, P: { code: 'PR', name: 'Permiso retribuido', col: 'verde' }, B: { code: 'IT', name: 'Incapacidad temporal', col: 'amarillo' },
-    HS: { code: 'HS', name: 'Horas sindicales', col: 'rojo' }, HSD: { code: 'HSD', name: 'H. sindicales (descanso)', col: '' }, AP: { code: 'AP', name: 'Asuntos propios', col: '' },
+    HS: { code: 'HS', name: 'Horas sindicales', col: 'rojo' }, AP: { code: 'AP', name: 'Asuntos propios', col: '' },
     PNR: { code: 'PNR', name: 'Permiso no retribuido', col: 'cian' }, L: { code: 'L', name: 'Libre', col: '' }
   };
   // Colores de la leyenda del Cuadrante: naranja JOTA, amarillo IT, rojo HS, verde PR, oliva VAC, violeta CAMBIO, gris INSPECTOR, cian PNR
@@ -36,10 +35,10 @@
       tip: '', role: 'vs',     // categoría en el cuadrante: 'vs' vigilante | 'je' jefe de equipo | 'insp' inspector (cada día se puede cambiar)
       diasDescanso: 97, horasJornada: 8,
       // Horas que cuenta cada estado (vacío = cálculo automático: IT 1.782/(días del año − 31)). Las vacaciones no computan: rebajan el cómputo del mes.
-      stateHours: { V: 0, P: 4.78, B: '', HS: 8, HSD: 0, AP: 0, PNR: 0, L: 0 },
+      stateHours: { V: 0, P: 4.78, B: '', HS: 8, AP: 0, PNR: 0, L: 0 },
       importName: '', importClearBlank: true,
       // Código del cuadrante -> id de horario, o V (vacaciones), L (libre), P (permiso), B (baja), '-' (ignorar)
-      importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', VAC: 'V', PR: 'P', IT: 'B', BAJA: 'B', HS: 'HS', HSD: 'HSD', AP: 'AP', PNR: 'PNR', L: 'L', D: 'L', DL: 'L', DS: 'L', LIB: 'L' })
+      importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', PR: 'P', IT: 'B', HS: 'HS', AP: 'AP', PNR: 'PNR', L: 'L' })
     },
     schedules: CUAD_TURNOS.map(([code, name, start, end, color]) => ({ id: sid(code), code, name, color, start, end, brk: 0, gun: false, lead: false })),
     days: {},      // 'YYYY-MM-DD' -> { s:[ids], t: clave de TYPES, bt:'enf'|'acc', c:'código del cuadrante', role:'vs'|'je'|'insp', col: color de la leyenda o 'sin' }
@@ -69,16 +68,23 @@
     try {
       const raw = localStorage.getItem(LS_KEY);
       if (raw) {
-        const s = JSON.parse(raw), d = defaults();
+        const s = JSON.parse(raw), d = defaults(), ds = d.settings;     // ds: ajustes por defecto, para completar los que falten de versiones anteriores
         state = Object.assign(d, s);
-        state.settings = Object.assign(d.settings, s.settings || {});
-        state.settings.custom = Object.assign(d.settings.custom, (s.settings || {}).custom || {});
+        state.settings = Object.assign({}, ds, s.settings || {});
+        state.settings.custom = Object.assign({}, ds.custom, (s.settings || {}).custom || {});
         state.settings.lang = 'es';
-        state.settings.stateHours = Object.assign({}, d.settings.stateHours, (s.settings || {}).stateHours || {});
+        state.settings.stateHours = Object.assign({}, ds.stateHours, (s.settings || {}).stateHours || {});
         state.settings.stateHours.V = 0;   // las vacaciones nunca computan horas
-        state.settings.importMap = Object.assign({}, d.settings.importMap, (s.settings || {}).importMap || {});
+        state.settings.importMap = Object.assign({}, ds.importMap, (s.settings || {}).importMap || {});
         state.schedules.forEach(sc => { if (!sc.code) sc.code = schedCode(sc.name); });
         if (s.settings && s.settings.lead === 'always' && !s.settings.role) state.settings.role = 'je';
+        // Limpieza (v1.8): sin códigos D, DL, DS, HSD, LIB, VAC, BAJA, M/HS, T/HS, N/HS; sin cambios de turno; sin PIN
+        ['D', 'DL', 'DS', 'HSD', 'LIB', 'MHS', 'NHS', 'THS', 'VAC', 'BAJA'].forEach(k => delete state.settings.importMap[k]);
+        delete state.settings.stateHours.HSD;
+        const gone = new Set(state.schedules.filter(x => /\/HS$/.test(x.code || '')).map(x => x.id));
+        state.schedules = state.schedules.filter(x => !gone.has(x.id));
+        Object.values(state.days).forEach(d => { if (d.s) d.s = d.s.filter(id => !gone.has(id)); if (d.col === 'violeta') delete d.col; if (d.t === 'HSD') d.t = 'L'; });
+        state.settings.pin = null; state.settings.bio = false;
         Object.values(state.days).forEach(d => { if (d.lead) { d.role = 'je'; delete d.lead; } });
       }
     } catch (e) { state = defaults(); }
@@ -88,7 +94,7 @@
     try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { console.warn('save', e); }
     if (!silent) listeners.forEach(f => f());
   }
-  function replaceState(s) { const d = defaults(); state = Object.assign(d, s); state.settings = Object.assign(d.settings, s.settings || {}); save(); }
+  function replaceState(s) { try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch (e) { } load(); save(); }
   const get = () => state;
   const onChange = f => listeners.push(f);
 
@@ -150,15 +156,21 @@
   /* ---------- horas de un turno ---------- */
   function schedById(id) { return state.schedules.find(x => x.id === id); }
   // Recorre el turno minuto a minuto: nocturnas (22-06), sábado/domingo/festivo (00-24 del día natural de cada minuto)
+  // Tramos del turno en minutos desde las 00:00 del día (turno partido = dos tramos)
+  function segments(sc) {
+    const out = [], s1 = hm(sc.start), d1 = (hm(sc.end) - s1 + 1440) % 1440;
+    if (d1) out.push([s1, s1 + d1]);
+    if (sc.start2 && sc.end2) { let s2 = hm(sc.start2); if (s2 < s1) s2 += 1440; const d2 = (hm(sc.end2) - hm(sc.start2) + 1440) % 1440; if (d2) out.push([s2, s2 + d2]); }
+    return out;
+  }
+  const schedHours = sc => sc.start + '-' + sc.end + (sc.start2 && sc.end2 ? ' + ' + sc.start2 + '-' + sc.end2 : '');
   function shiftStats(sc, dateKey) {
-    const d0 = parseKey(dateKey);
-    const sM = hm(sc.start), eM = hm(sc.end);
-    let dur = (eM - sM + 1440) % 1440; if (dur === 0) dur = 0;
+    const d0 = parseKey(dateKey), segs = segments(sc);
+    const dur = segs.reduce((a, s) => a + s[1] - s[0], 0);
     const brk = Math.min(+sc.brk || 0, dur);
     const f = dur ? (dur - brk) / dur : 0;
     let night = 0, wk = 0, covers = { d: false };
-    const flags = [false, false];
-    for (let t = sM; t < sM + dur; t++) {
+    for (const [sM, eM] of segs) for (let t = sM; t < eM; t++) {
       const off = Math.floor(t / 1440), mod = t % 1440;
       const isN = mod < 360 || mod >= 1320;
       if (isN) night++;
@@ -340,8 +352,9 @@
     for (let i = -1; i < 120; i++) {
       const d = addDays(now, i), k = keyOf(d), info = dayInfo(k);
       for (const { sc } of info.shifts) {
-        const s0 = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, hm(sc.start), 0);
-        const e0 = new Date(s0.getTime() + (((hm(sc.end) - hm(sc.start) + 1440) % 1440) || 0) * 60000);
+        const sg = segments(sc); if (!sg.length) continue;
+        const s0 = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, sg[0][0], 0);
+        const e0 = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, sg[sg.length - 1][1], 0);
         if (e0 > now) return { key: k, sc, start: s0, end: e0, running: s0 <= now };
       }
     }
@@ -349,7 +362,7 @@
   }
 
   root.Core = {
-    load, save, get, onChange, replaceState, defaults, dayCode, schedCode, dayRole, dayColor, TYPES, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
+    load, save, get, onChange, replaceState, defaults, schedHours, dayCode, schedCode, dayRole, dayColor, TYPES, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
     pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
     holidays, isHoliday, holidayName, clearHolidayCache, isWeekendOrHoliday,
     pay, antiguedad, schedById, shiftStats, dayInfo, monthStats, yearStats, carryOver, bajaMap, sickPct, payroll, finiquito, expiring, nextShift,

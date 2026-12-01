@@ -14,6 +14,7 @@ window.DATA = {
   nocturno:   { 2026: 1.26, 2027: 1.30, 2028: 1.35, 2029: 1.40, 2030: 1.46 },   // € por hora nocturna (Vigilante de Seguridad)
   finde:      { 2026: 1.02, 2027: 1.06, 2028: 1.10, 2029: 1.14, 2030: 1.19 },   // € por hora en sábado, domingo o festivo
   arma:       { 2026: 1.11, 2027: 1.15, 2028: 1.20, 2029: 1.24, 2030: 1.30 },   // peligrosidad con arma, € por hora
+  jefeEquipoMes: { 2026: 116.13, 2027: 120.19, 2028: 125.00, 2029: 130.00, 2030: 135.85 },   // por la jornada mensual (anexo 2, apartado 5)
   jefeEquipo: { 2026: 0.72, 2027: 0.74, 2028: 0.77, 2029: 0.80, 2030: 0.84 },   // € por hora de responsable de equipo
   nochebuena: { 2026: 83.48, 2027: 86.40, 2028: 89.86, 2029: 93.45, 2030: 97.66 },
   jornadaAnual: 1782, jornadaMensual: 162, descansoAnual: 96, vacDias: 31,

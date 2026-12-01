@@ -269,6 +269,7 @@
     if (!txt.trim() && c.vacRow && (c.vacRow.cells[d] || '').trim()) { txt = c.vacRow.cells[d]; col = (c.vacRow.colors || {})[d] || col; }
     const act = cellActions(txt); act.txt = txt;
     if (!act.t && !act.s.length && !act.ranges.length && COLOR_TYPE[col]) act.t = COLOR_TYPE[col];
+    if (!act.t && !act.s.length && !act.ranges.length && !txt.trim()) act.t = 'L';     // vacío = libre
     act.col = col; return act;
   }
   function scheduleForRange(st, en, create) {
@@ -283,13 +284,13 @@
   function actionLabel(a) {
     const parts = a.s.map(id => { const sc = C.schedById(id); return sc ? `<span class="chip" style="padding:2px 8px;font-size:12px"><i style="background:${sc.color}"></i>${U().esc(sc.name)}</span>` : ''; });
     if (a.t) parts.push(`<span class="chip" style="padding:2px 8px;font-size:12px">${C.TYPES[a.t].col ? `<i style="background:${C.COLORS[C.TYPES[a.t].col]};border:1px solid var(--line)"></i>` : ''}<b>${C.TYPES[a.t].code}</b>&nbsp;${U().esc(C.TYPES[a.t].name)}</span>`);
-    if (a.col && (!a.t || C.TYPES[a.t].col !== a.col)) parts.push(`<span class="chip" style="padding:2px 8px;font-size:12px;background:${C.COLORS[a.col]}">${C.COLOR_NAMES[a.col]}</span>`);
+    if (a.col && a.col !== 'violeta' && (!a.t || C.TYPES[a.t].col !== a.col)) parts.push(`<span class="chip" style="padding:2px 8px;font-size:12px;background:${C.COLORS[a.col]}">${C.COLOR_NAMES[a.col]}</span>`);
     a.ranges.forEach(([x, y]) => { if (!scheduleForRange(x, y, false)) parts.push(`<span class="small">${x}-${y} (horario nuevo)</span>`); else { const sc = scheduleForRange(x, y, false); parts.push(`<span class="chip" style="padding:2px 8px;font-size:12px"><i style="background:${sc.color}"></i>${U().esc(sc.name)}</span>`); } });
     if (a.unknown.length) parts.push(`<span class="badge warn">${U().esc(a.unknown.join(' '))}?</span>`);
     return parts.join(' ') || '<span class="muted small">—</span>';
   }
   function optionList(sel) {
-    const o = [['-', 'Ignorar']].concat(Object.entries(C.TYPES).map(([k, ty]) => [k, ty.code + ' · ' + ty.name])).concat(S().schedules.map(s => [s.id, (s.code || '') + ' · ' + s.name + ' (' + s.start + '-' + s.end + ')']));
+    const o = [['-', 'Ignorar']].concat(Object.entries(C.TYPES).map(([k, ty]) => [k, ty.code + ' · ' + ty.name])).concat(S().schedules.map(s => [s.id, (s.code || '') + ' · ' + s.name + ' (' + C.schedHours(s) + ')']));
     return o.map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${U().esc(n)}</option>`).join('');
   }
   function preview() {
@@ -313,7 +314,7 @@
     const map = S().settings.importMap;
     const mon = root.I18N.months.es;
     let h = `<div class="row sp"><h2>Importar cuadrante</h2><button class="icon" data-act="close">×</button></div>
-      <div class="alert"><b>Comprueba la importación.</b> La lectura del PDF es automática y puede fallar: antes de aplicar, revisa día a día que la tabla de abajo coincide con tu PDF (mes, fila, códigos y vacaciones). Después, compara el calendario con el PDF.</div>
+      <div class="alert"><b>Comprueba la importación.</b> La lectura del PDF es automática y puede fallar: antes de aplicar, revisa día a día que la tabla de abajo coincide con tu PDF (mes, fila, códigos, vacaciones y libres). Después, compara el calendario con el PDF.</div>
       <div class="row"><select id="imM">${mon.map((n, i) => `<option value="${i}" ${i === a.month ? 'selected' : ''}>${n}</option>`).join('')}</select><input id="imY" type="number" value="${a.year}" style="width:100px"></div>
       ${a.n !== dim ? `<div class="alert">El PDF tiene ${a.n} días y ${mon[a.month]} tiene ${dim}. Revisa el mes.</div>` : ''}`;
     if (vacN) h += `<div class="alert">Incluye la fila «VACACIONES» del cuadrante: ${vacN} día(s) de vacaciones.</div>`;
@@ -322,15 +323,14 @@
     [...codes].sort().forEach(k => h += `<div class="row sp" style="margin:4px 0"><b style="min-width:54px">${esc(k)}${a.legend[k] ? `<div class="muted small" style="font-weight:400">${a.legend[k][0]}-${a.legend[k][1]}</div>` : ''}</b><select data-imcode="${esc(k)}">${map[k] === undefined ? '<option value="" selected>¿Qué es?</option>' : ''}${optionList(map[k])}</select></div>`);
     h += `</div>`;
     if (Object.keys(a.legend).length) h += `<label class="chk"><input type="checkbox" id="imLeg" ${a.useLegend !== false ? 'checked' : ''}> Ajustar mis horarios a las horas de la leyenda del PDF (${esc(Object.entries(a.legend).map(([c, r]) => c + ' ' + r.join('-')).join(' · '))})</label>`;
-    h += `<label class="chk"><input type="checkbox" id="imClear" ${S().settings.importClearBlank ? 'checked' : ''}> Dejar vacíos los días que el PDF tiene en blanco</label>
+    h += `<div class="small muted" style="margin-top:8px">Los días que en el PDF están vacíos se marcan como <b>L</b> (libre).</div>
       <table class="t" style="margin-top:8px"><tr><th>Día</th><th style="text-align:left">PDF</th><th style="text-align:left">Se marcará</th></tr>${rows}</table>
       <div class="row" style="margin-top:14px;position:sticky;bottom:0"><button class="btn block" data-act="imapply">Aplicar a ${mon[a.month]} ${a.year}</button><button class="btn soft" data-act="close">Cancelar</button></div>
       <p class="small muted">Las notas y los recordatorios del mes no se tocan.</p>`;
     u.modal(h);
   }
   function apply() {
-    const a = cur, c = a.cands[a.pick], s = S(), dim = C.dim(a.year, a.month), clear = document.getElementById('imClear').checked;
-    s.settings.importClearBlank = clear;
+    const a = cur, c = a.cands[a.pick], s = S(), dim = C.dim(a.year, a.month);
     const leg = document.getElementById('imLeg');
     if (leg && leg.checked) applyLegend(a.legend);
     let n = 0, unknown = new Set();
@@ -338,7 +338,8 @@
       const k = C.key(a.year, a.month, d), act = cellFull(c, d), txt = act.txt;
       act.unknown.forEach(x => unknown.add(x));
       act.ranges.forEach(([x, y]) => { const sc = scheduleForRange(x, y, true); if (!act.s.includes(sc.id)) act.s.push(sc.id); });
-      if (!act.s.length && !act.t) { if (clear && !txt.trim()) delete s.days[k]; continue; }
+      if (!act.s.length && !act.t && !txt.trim()) act.t = 'L';          // casilla vacía en el PDF = descanso / libre
+      if (!act.s.length && !act.t) continue;
       const prev = s.days[k] || {};
       const day = { s: act.t ? [] : act.s };
       if (act.t) day.t = act.t;
@@ -358,7 +359,6 @@
     const role = S().settings.role || 'vs';
     if (col === 'naranja' && day.s.length) { if (role !== 'je') day.role = 'je'; }
     else if (col === 'gris' && day.s.length) { if (role !== 'insp') day.role = 'insp'; }
-    else if (col === 'violeta') day.col = 'violeta';
     else if (col && day.t && C.TYPES[day.t].col !== col) day.col = col;
     else if (!col && day.t && C.TYPES[day.t].col && hasColors()) day.col = 'sin';   // en el PDF va sin relleno
     if (!day.role && prev.role && day.s.length && !col) day.role = prev.role;     // se conserva lo marcado a mano
@@ -380,7 +380,7 @@
   }
 
   /* ---------- 6. Importar el .json de la app CUADRANTE (todo el año) ---------- */
-  const STATE_CODES = { V: 'V', VAC: 'V', PR: 'P', IT: 'B', HS: 'HS', HSD: 'HSD', AP: 'AP', PNR: 'PNR', L: 'L' };
+  const STATE_CODES = { V: 'V', VAC: 'V', PR: 'P', IT: 'B', HS: 'HS', HSD: 'L', AP: 'AP', PNR: 'PNR', L: 'L' };
   const hrange = h => { const m = String(h || '').match(/(\d{1,2})[:.](\d{2})\s*(?:a|-|–)\s*(\d{1,2})[:.](\d{2})/i); return m ? [C.pad(+m[1]) + ':' + m[2], C.pad(+m[3]) + ':' + m[4]] : null; };
   let J = null;
   function vigCells(data, vid) {
