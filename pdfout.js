@@ -75,10 +75,10 @@
     const ca = C.carryOver(y, m), cm = ca[m], ref = cm.ref;
     ctx.y -= 14;
     const line = (a, b) => { if (ctx.y < ctx.M + 40) ctx.newPage(); ctx.text(a, ctx.M, ctx.y, 9.5, ctx.f, MUTED); ctx.text(b, ctx.M + 260, ctx.y, 9.5, ctx.fb, NAVY); ctx.y -= 15; };
-    line('Cómputo mensual', ref + ' h');
+    line('Cómputo del mes' + (ms.vac ? ' (' + ms.vac + ' d de vacaciones)' : ''), C.fmtH(ref) + ' h');
     line('Diferencia del mes', (cm.dif >= 0 ? '+' : '') + C.fmtH(cm.dif) + ' h');
     line('Arrastre acumulado (enero-' + MONTHS()[m] + ')', (cm.acc >= 0 ? '+' : '') + C.fmtH(cm.acc) + ' h');
-    if (ms.extra) line('Horas extra (más de ' + ref + ' h)', C.fmtH(ms.extra) + ' h');
+    if (ms.extra) line('Horas extra (más de ' + C.fmtH(ref) + ' h)', C.fmtH(ms.extra) + ' h');
     if (ms.lead) line('Horas como jefe de equipo', C.fmtH(ms.lead) + ' h');
     const bt = Object.entries(ms.byType || {}).map(([k, n]) => C.TYPES[k].code + ' ' + n).join(' · ');
     if (bt) line('Días de ausencia o estado', bt);
@@ -100,12 +100,12 @@
     const ctx = await newDoc(`Arrastre de horas · ${y}`, (st.importName ? st.importName + ' · ' : '') + `Cómputo mensual ${st.refMes} h · jornada anual ${st.jornadaAnual} h`);
     const cols = [{ t: 'Mes', w: 110 }, { t: 'Horas', w: 70, align: 'r' }, { t: 'Cómputo', w: 70, align: 'r' }, { t: 'Diferencia', w: 80, align: 'r' }, { t: 'Arrastre acumulado', w: 100, align: 'r' }, { t: 'Vacaciones', w: ctx.W - 2 * ctx.M - 430, align: 'r' }];
     ctx.table(cols, rows.map(r => ({
-      cells: [MONTHS()[r.m], r.has ? C.fmtH(r.total) : '-', r.ref, r.has ? (r.dif >= 0 ? '+' : '') + C.fmtH(r.dif) : '-', r.has ? (r.acc >= 0 ? '+' : '') + C.fmtH(r.acc) : '-', r.vac ? r.vac + ' d' : ''],
+      cells: [MONTHS()[r.m], r.has ? C.fmtH(r.total) : '-', C.fmtH(r.ref), r.has ? (r.dif >= 0 ? '+' : '') + C.fmtH(r.dif) : '-', r.has ? (r.acc >= 0 ? '+' : '') + C.fmtH(r.acc) : '-', r.vac ? r.vac + ' d' : ''],
       color: [null, null, null, r.dif < 0 ? '#B91C1C' : '#2F7D5B', r.acc < 0 ? '#B91C1C' : '#2F7D5B'], bg: r.has ? null : '#FAFBFD'
     })), { rh: 18 });
     ctx.y -= 16;
     ctx.text(`Horas del año sin vacaciones: ${C.fmtH(ys.total)} de ${ys.annual} h · faltan ${C.fmtH(Math.max(0, ys.left))} h`, ctx.M, ctx.y, 9.5, ctx.fb, NAVY); ctx.y -= 14;
-    ctx.text('Arrastre: horas de cada mes (con vacaciones a 162/31 h por día) menos el cómputo mensual, acumulado desde enero (art. 52 del convenio).', ctx.M, ctx.y, 8, ctx.f, MUTED, ctx.W - 2 * ctx.M);
+    ctx.text('Arrastre: horas de cada mes menos su cómputo (162 h menos 162/31 h por día de vacaciones), acumulado desde enero. 11 meses x 162 h = 1.782 h (art. 52).', ctx.M, ctx.y, 8, ctx.f, MUTED, ctx.W - 2 * ctx.M);
     ctx.footer();
     return { bytes: await ctx.doc.save(), name: `MiTurno_ARRASTRE_${y}.pdf` };
   }

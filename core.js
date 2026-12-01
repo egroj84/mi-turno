@@ -35,8 +35,8 @@
       theme: 'auto',
       tip: '', role: 'vs',     // categoría en el cuadrante: 'vs' vigilante | 'je' jefe de equipo | 'insp' inspector (cada día se puede cambiar)
       diasDescanso: 97, horasJornada: 8,
-      // Horas que cuenta cada estado (vacío = cálculo automático: V 162/31, IT 1.782/(días del año − 31))
-      stateHours: { V: '', P: 4.78, B: '', HS: 8, HSD: 0, AP: 0, PNR: 0, L: 0 },
+      // Horas que cuenta cada estado (vacío = cálculo automático: IT 1.782/(días del año − 31)). Las vacaciones no computan: rebajan el cómputo del mes.
+      stateHours: { V: 0, P: 4.78, B: '', HS: 8, HSD: 0, AP: 0, PNR: 0, L: 0 },
       importName: '', importClearBlank: true,
       // Código del cuadrante -> id de horario, o V (vacaciones), L (libre), P (permiso), B (baja), '-' (ignorar)
       importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', VAC: 'V', PR: 'P', IT: 'B', BAJA: 'B', HS: 'HS', HSD: 'HSD', AP: 'AP', PNR: 'PNR', L: 'L', D: 'L', DL: 'L', DS: 'L', LIB: 'L' })
@@ -75,6 +75,7 @@
         state.settings.custom = Object.assign(d.settings.custom, (s.settings || {}).custom || {});
         state.settings.lang = 'es';
         state.settings.stateHours = Object.assign({}, d.settings.stateHours, (s.settings || {}).stateHours || {});
+        state.settings.stateHours.V = 0;   // las vacaciones nunca computan horas
         state.settings.importMap = Object.assign({}, d.settings.importMap, (s.settings || {}).importMap || {});
         state.schedules.forEach(sc => { if (!sc.code) sc.code = schedCode(sc.name); });
         if (s.settings && s.settings.lead === 'always' && !s.settings.role) state.settings.role = 'je';
@@ -189,11 +190,11 @@
       if ((md === '12-24' || md === '12-31') && st.nbCover) r.nb = true;
     });
     const y = +k.slice(0, 4);
-    // Cómputo igual que en el Cuadrante: V = 162/31, PR = 1.782/(días del año − descanso − 31), IT = 1.782/(días del año − 31), HS = jornada
+    // Vacaciones = 0 h (rebajan el cómputo del mes); PR, IT y HS según Ajustes
     const sh = state.settings.stateHours || {}, fixed = v => v !== '' && v !== null && v !== undefined && !isNaN(+v);
     if (r.t) {
       if (fixed(sh[r.t])) r.credit = +sh[r.t];
-      else if (r.t === 'V') r.credit = vacHoursPerDay();
+      else if (r.t === 'V') r.credit = 0;
       else if (r.t === 'P') r.credit = annualPerDayLicense(y);
       else if (r.t === 'B') r.credit = annualPerDaySick(y);
       else if (r.t === 'HS') r.credit = +state.settings.horasJornada || 8;
@@ -213,7 +214,9 @@
       if (i.t === 'V') out.vac++; else if (i.t === 'P') out.permit++; else if (i.t === 'B') out.sick++; else if (i.t === 'L') out.off++;
     }
     out.total = out.worked + out.credit;
-    out.extra = Math.max(0, out.total - state.settings.refMes);
+    // Cómputo del mes: 162 h menos 162/31 h por cada día de vacaciones (11 meses × 162 = 1.782 h al año)
+    out.target = Math.max(0, (+state.settings.refMes || 162) - out.vac * vacHoursPerDay());
+    out.extra = Math.max(0, out.total - out.target);
     return out;
   }
   // Como en el Cuadrante: la jornada anual (1.782 h) ya descuenta las vacaciones, así que el año compara las horas sin las de vacaciones
@@ -223,15 +226,15 @@
     const total = worked + credit - vacH;
     return { worked, credit, total, vac, vacLeft: D.vacDias - vac, annual: state.settings.jornadaAnual, left: state.settings.jornadaAnual - total };
   }
-  // Arrastre de horas: cada mes se compara con el cómputo mensual (162 h) y la diferencia se va acumulando.
-  // Con las vacaciones contadas a 162/31 h por día, a final de año el arrastre equivale a comparar con las 1.782 h.
+  // Arrastre de horas: cada mes se compara con su cómputo (162 h menos las vacaciones del mes) y la diferencia se acumula.
+  // Las vacaciones no computan, así que a final de año el arrastre equivale a comparar con las 1.782 h.
   function carryOver(y, upTo) {
     const ref = +state.settings.refMes || 162, rows = []; let acc = 0;
     const last = upTo === undefined ? 11 : upTo;
     for (let m = 0; m <= last; m++) {
       const s = monthStats(y, m), has = s.perDay.some(i => i.shifts.length || i.t || i.credit);
-      const dif = has ? s.total - ref : 0; if (has) acc += dif;
-      rows.push({ m, has, total: s.total, ref, dif, acc, night: s.night, wk: s.wk, vac: s.vac });
+      const dif = has ? s.total - s.target : 0; if (has) acc += dif;
+      rows.push({ m, has, total: s.total, ref: s.target, dif, acc, night: s.night, wk: s.wk, vac: s.vac });
     }
     return rows;
   }

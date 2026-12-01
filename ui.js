@@ -129,7 +129,7 @@
     if (exp.length && ui.tab === 'cal') h += `<div class="alert ${exp.some(e => e.expired) ? 'bad' : ''}" data-act="tab" data-id="folder">${exp.map(e => esc(e.it.title) + (e.expired ? ' · caducado' : ' · caduca ' + fmtDate(e.it.expires))).join('<br>')}</div>`;
     h += `<div class="nav"><button data-act="prev">‹</button><div class="t">${monthName(m)} ${y}</div><button data-act="next">›</button></div>`;
     h += `<div class="row sp" style="margin-bottom:6px"><button class="btn soft sm" data-act="today">${t('today')}</button><div class="row"><button class="btn soft sm" data-act="quickstart">${t('quickMark')}</button><button class="btn soft sm" data-act="sched">${t('shifts')}</button></div></div>
-      <div class="row" style="margin-bottom:8px"><button class="btn warn block" data-act="importpdf">Importar PDF</button><button class="btn warn block" data-act="importjson">Importar .json</button></div>`;
+      <button class="btn warn block" style="margin-bottom:8px" data-act="importpdf">Importar cuadrante (PDF)</button>`;
     if (ui.quick) {
       h += `<div class="quick"><div class="small" style="margin-bottom:8px">${t('quickHelp')}</div><div class="chips">`;
       S().schedules.forEach(s => h += `<button class="chip ${ui.quick === s.id ? 'on' : ''}" data-act="qsel" data-id="${s.id}"><i style="background:${s.color}"></i><b>${esc(s.code || '')}</b> ${esc(s.name)}</button>`);
@@ -145,10 +145,10 @@
     // Resumen del mes
     h += `<div class="card"><div class="row sp"><h2>${t('hoursWorked')} · ${monthName(m)}</h2>${help('horas')}</div>
       <div class="row"><div class="stat"><b>${C.fmtH(ms.total)}</b><span>${t('hoursWorked')}</span></div><div class="stat"><b>${C.fmtH(ms.night)}</b><span>${t('hoursNight')}</span></div></div>
-      <div class="row" style="margin-top:8px"><div class="stat"><b>${C.fmtH(ms.wk)}</b><span>${t('hoursWeekend')}</span></div><div class="stat" style="background:var(--accent-soft)"><b>${C.fmtH(ms.extra)}</b><span>${t('hoursExtra')} (&gt; ${S().settings.refMes} h)</span></div></div></div>`;
+      <div class="row" style="margin-top:8px"><div class="stat"><b>${C.fmtH(ms.wk)}</b><span>${t('hoursWeekend')}</span></div><div class="stat" style="background:var(--accent-soft)"><b>${C.fmtH(ms.extra)}</b><span>${t('hoursExtra')} (&gt; ${C.fmtH(ms.target)} h)</span></div></div></div>`;
     const ca = C.carryOver(y, m)[m];
     h += `<div class="card"><div class="row sp"><h2>Arrastre de horas</h2><button class="btn soft sm" data-act="carry">Ver el año</button></div>
-      <div class="kv"><span>Diferencia de ${monthName(m)} (frente a ${S().settings.refMes} h)</span><b style="color:${ca.dif < 0 ? 'var(--bad)' : 'var(--ok)'}">${ca.has ? (ca.dif >= 0 ? '+' : '') + C.fmtH(ca.dif) : '—'}</b></div>
+      <div class="kv"><span>Diferencia de ${monthName(m)} (cómputo ${C.fmtH(C.monthStats(y, m).target)} h)</span><b style="color:${ca.dif < 0 ? 'var(--bad)' : 'var(--ok)'}">${ca.has ? (ca.dif >= 0 ? '+' : '') + C.fmtH(ca.dif) : '—'}</b></div>
       <div class="kv"><span>Arrastre acumulado desde enero</span><b style="color:${ca.acc < 0 ? 'var(--bad)' : 'var(--ok)'}">${(ca.acc >= 0 ? '+' : '') + C.fmtH(ca.acc)}</b></div></div>`;
     const pct = Math.min(100, Math.round(ys.total / ys.annual * 100));
     h += `<div class="card"><div class="row sp"><h2>${t('yearHours')} ${y}</h2></div><div class="row sp small"><span>${C.fmtH(ys.total)} / ${ys.annual} h</span><span>${pct}%</span></div><div class="bar-track" style="margin:6px 0"><div class="bar-fill" style="width:${pct}%"></div></div>
@@ -217,9 +217,9 @@
   function openCarry() {
     const y = ui.y, rows = C.carryOver(y), ys = C.yearStats(y);
     let h = `<div class="row sp"><h2>Arrastre de horas ${y}</h2><button class="icon" data-act="close">×</button></div>
-      <p class="small muted">Cada mes se compara con el cómputo mensual (${S().settings.refMes} h) y la diferencia se acumula. Las vacaciones cuentan 162/31 h por día, como en el Cuadrante.</p>
-      <table class="t"><tr><th>Mes</th><th>Horas</th><th>Dif.</th><th>Acumulado</th></tr>`;
-    rows.forEach(r => h += `<tr style="${r.has ? '' : 'color:var(--muted)'}"><td style="text-transform:capitalize">${monthName(r.m)}</td><td>${r.has ? C.fmtH(r.total) : '—'}</td><td style="color:${r.has ? (r.dif < 0 ? 'var(--bad)' : 'var(--ok)') : ''}">${r.has ? (r.dif >= 0 ? '+' : '') + C.fmtH(r.dif) : '—'}</td><td style="color:${r.acc < 0 ? 'var(--bad)' : 'var(--ok)'}"><b>${r.has ? (r.acc >= 0 ? '+' : '') + C.fmtH(r.acc) : ''}</b></td></tr>`);
+      <p class="small muted">Cada mes se compara con su cómputo (${S().settings.refMes} h menos 162/31 h por cada día de vacaciones) y la diferencia se acumula. Las vacaciones no computan horas: 11 meses × ${S().settings.refMes} h = ${S().settings.jornadaAnual} h al año.</p>
+      <table class="t"><tr><th>Mes</th><th>Horas</th><th>Cómputo</th><th>Dif.</th><th>Acumulado</th></tr>`;
+    rows.forEach(r => h += `<tr style="${r.has ? '' : 'color:var(--muted)'}"><td style="text-transform:capitalize">${monthName(r.m)}</td><td>${r.has ? C.fmtH(r.total) : '—'}</td><td>${C.fmtH(r.ref)}</td><td style="color:${r.has ? (r.dif < 0 ? 'var(--bad)' : 'var(--ok)') : ''}">${r.has ? (r.dif >= 0 ? '+' : '') + C.fmtH(r.dif) : '—'}</td><td style="color:${r.acc < 0 ? 'var(--bad)' : 'var(--ok)'}"><b>${r.has ? (r.acc >= 0 ? '+' : '') + C.fmtH(r.acc) : ''}</b></td></tr>`);
     h += `</table><div class="card small" style="margin-top:10px"><div class="kv"><span>Horas del año (sin vacaciones)</span><b>${C.fmtH(ys.total)} / ${ys.annual} h</b></div><div class="kv"><span>Te faltan</span><b>${C.fmtH(Math.max(0, ys.left))} h</b></div></div>
       <button class="btn block" data-act="carrypdf">Exportar arrastre en PDF</button>`;
     modal(h);
@@ -236,7 +236,7 @@
     });
     $('#print').innerHTML = `<h1>${esc(t('app'))} · ${monthName(m)} ${y}</h1><table><tr><th>Día</th><th>Horario</th><th class="r">Horas</th><th class="r">Noct.</th><th class="r">Fin sem./fest.</th><th>Anotaciones</th></tr>${rows}
       <tr><th colspan="2">Total</th><th class="r">${C.fmtH(ms.total)}</th><th class="r">${C.fmtH(ms.night)}</th><th class="r">${C.fmtH(ms.wk)}</th><th>${ms.lead ? 'Jefe de equipo: ' + C.fmtH(ms.lead) + ' h' : ''}</th></tr></table>
-      <p>Horas extra (más de ${S().settings.refMes} h): ${C.fmtH(ms.extra)} · Vacaciones: ${ms.vac} d · Permisos: ${ms.permit} d · Baja: ${ms.sick} d</p>`;
+      <p>Horas extra (más de ${C.fmtH(ms.target)} h): ${C.fmtH(ms.extra)} · Vacaciones: ${ms.vac} d · Permisos: ${ms.permit} d · Baja: ${ms.sick} d</p>`;
     if (android() && android().printPage) android().printPage(); else window.print();
   }
 
