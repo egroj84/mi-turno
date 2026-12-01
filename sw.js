@@ -1,6 +1,6 @@
 /* Modo sin conexión para la versión web (iPhone y navegador). En el APK no se usa. */
-const CACHE = 'miturno-v12';
-const FILES = ['./', './index.html', './style.css', './data.js', './i18n.js', './convenio.js', './core.js', './ui.js', './ui2.js', './importer.js', './pdfout.js', './lib/pdf-lib.min.js',
+const CACHE = 'miturno-v14';
+const FILES = ['./', './index.html', './style.css', './data.js', './i18n.js', './convenio.js', './core.js', './ui.js', './ui2.js', './importer.js', './eulen.js', './pdfout.js', './lib/pdf-lib.min.js',
   './lib/pdfjs/pdf.min.js', './lib/pdfjs/pdf.worker.min.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
