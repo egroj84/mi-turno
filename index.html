@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f2f5fa">
+<title>Mi Turno</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mi Turno">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+</head>
+<body>
+<div id="lock" class="lock" hidden></div>
+<header class="top"><h1 id="title">Mi Turno</h1><button class="icon" data-act="help" aria-label="Ayuda">?</button></header>
+<main id="view"></main>
+<nav class="tabs" id="tabs"></nav>
+<div id="modal" class="modal" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<div id="print" class="print"></div>
+<script src="data.js"></script>
+<script src="i18n.js"></script>
+<script src="convenio.js"></script>
+<script src="core.js"></script>
+<script src="ui.js"></script>
+<script src="ui2.js"></script>
+<script src="importer.js"></script>
+<script>
+  // Versión web (iPhone, navegador): modo sin conexión. En el APK no hace falta.
+  if ('serviceWorker' in navigator && !window.Android && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  // En iPhone, pedir al sistema que no borre los datos guardados
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+</script>
+</body>
+</html>

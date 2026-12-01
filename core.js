@@ -1,0 +1,300 @@
+/* Núcleo: estado, almacenamiento, calendario, horas y nómina. Sin dependencias de interfaz. */
+(function (root) {
+  'use strict';
+  const D = root.DATA;
+  const LS_KEY = 'miturno.v1';
+
+  const defaults = () => ({
+    v: 1,
+    settings: {
+      lang: 'es', ccaa: 'AN', localHolidays: [], level: 'vig',
+      custom: { base: 0, pel: 0, transp: 0, vest: 0 },
+      quinquenios: 0, trienios: 0, otros: 0,
+      prorrata: false, contratoTemporal: false, irpf: 10,
+      refMes: 162, jornadaAnual: 1782, pin: null, bio: false, manualSeen: false,
+      theme: 'auto',
+      importName: '', importClearBlank: true,
+      // Código del cuadrante -> id de horario, o V (vacaciones), L (libre), P (permiso), B (baja), '-' (ignorar)
+      importMap: { M: 's1', M1: 's1', M2: 's1', T: 's2', T1: 's2', T2: 's2', N: 's3', N1: 's3', V: 'V', VAC: 'V', L: 'L', D: 'L', DL: 'L', DS: 'L', LIB: 'L', AP: 'P', IT: 'B', BAJA: 'B', PNR: '-' }
+    },
+    schedules: [
+      { id: 's1', code: 'M', name: 'Mañana', color: '#1a738c', start: '06:00', end: '14:00', brk: 0, gun: false, lead: false },
+      { id: 's2', code: 'T', name: 'Tarde', color: '#d9a72b', start: '14:00', end: '22:00', brk: 0, gun: false, lead: false },
+      { id: 's3', code: 'N', name: 'Noche', color: '#17324d', start: '22:00', end: '06:00', brk: 0, gun: false, lead: false }
+    ],
+    days: {},      // 'YYYY-MM-DD' -> { s:[ids], t:null|'V'|'P'|'B'|'L', bt:'enf'|'acc', c:'código del cuadrante' }
+    notes: {},     // 'YYYY-MM-DD' -> { text, files:[fileId] }
+    reminders: [], // { id, date, time, text }
+    items: [],     // carpeta profesional: { id, cat, title, number, expires, notes, files:[fileId] }
+    contacts: [],  // { id, name, phone, role }
+    payslips: []   // { id, ym, net, fileId }
+  });
+
+  const schedCode = name => (String(name || '').trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 3) || '?');
+  // Código que se ve en el calendario: el del cuadrante si el día vino del PDF; si no, el de cada horario
+  function dayCode(k) { const d = state.days[k]; if (!d) return ''; if (d.c) return d.c; return (d.s || []).map(id => { const sc = state.schedules.find(x => x.id === id); return sc ? (sc.code || schedCode(sc.name)) : ''; }).filter(Boolean).join('/'); }
+  let state = defaults();
+  const listeners = [];
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        const s = JSON.parse(raw), d = defaults();
+        state = Object.assign(d, s);
+        state.settings = Object.assign(d.settings, s.settings || {});
+        state.settings.custom = Object.assign(d.settings.custom, (s.settings || {}).custom || {});
+        state.settings.importMap = Object.assign({}, d.settings.importMap, (s.settings || {}).importMap || {});
+        state.schedules.forEach(sc => { if (!sc.code) sc.code = schedCode(sc.name); });
+      }
+    } catch (e) { state = defaults(); }
+    return state;
+  }
+  function save(silent) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { console.warn('save', e); }
+    if (!silent) listeners.forEach(f => f());
+  }
+  function replaceState(s) { const d = defaults(); state = Object.assign(d, s); state.settings = Object.assign(d.settings, s.settings || {}); save(); }
+  const get = () => state;
+  const onChange = f => listeners.push(f);
+
+  /* ---------- fechas ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const key = (y, m, d) => y + '-' + pad(m + 1) + '-' + pad(d);          // m: 0-11
+  const keyOf = dt => key(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (dt, n) => { const r = new Date(dt); r.setDate(r.getDate() + n); return r; };
+  const dim = (y, m) => new Date(y, m + 1, 0).getDate();
+  const dowMon = dt => (dt.getDay() + 6) % 7;                              // 0 = lunes
+  const isLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const daysInYear = y => isLeap(y) ? 366 : 365;
+  const hm = s => { const [h, m] = (s || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+  const fmtH = h => { const neg = h < 0; h = Math.abs(h); const H = Math.floor(h + 1e-9), M = Math.round((h - H) * 60); return (neg ? '-' : '') + (M === 60 ? (H + 1) + ':00' : H + ':' + pad(M)); };
+  const money = n => (Math.round((n + Number.EPSILON) * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+
+  /* ---------- festivos ---------- */
+  const hcache = {};
+  function holidays(year) {
+    const cc = state.settings.ccaa, ck = year + cc + state.settings.localHolidays.join(',');
+    if (hcache[ck]) return hcache[ck];
+    const map = {};
+    (D.festivos[year] || fixedFestivos(year)).forEach(row => {
+      const [md, name, who] = row.split('|');
+      if (who === 'ALL' || who.split(' ').includes(cc)) map[year + '-' + md] = name;
+    });
+    state.settings.localHolidays.forEach(k => { if (k.startsWith(year + '-')) map[k] = 'Festivo local'; });
+    return (hcache[ck] = map);
+  }
+  // Años sin calendario publicado: sólo los festivos fijos comunes.
+  function fixedFestivos(y) {
+    return ['01-01|Año Nuevo|ALL', '01-06|Epifanía del Señor|ALL', '05-01|Fiesta del Trabajo|ALL', '08-15|Asunción de la Virgen|ALL', '10-12|Fiesta Nacional de España|ALL',
+      '11-01|Todos los Santos|ALL', '12-06|Día de la Constitución|ALL', '12-08|Inmaculada Concepción|ALL', '12-25|Natividad del Señor|ALL'];
+  }
+  const isHoliday = k => !!holidays(+k.slice(0, 4))[k];
+  const holidayName = k => holidays(+k.slice(0, 4))[k] || '';
+  const isWeekendOrHoliday = dt => { const w = dt.getDay(); return w === 0 || w === 6 || isHoliday(keyOf(dt)); };
+  function clearHolidayCache() { Object.keys(hcache).forEach(k => delete hcache[k]); }
+
+  /* ---------- tablas salariales ---------- */
+  function pay(year) {
+    const y = Math.min(Math.max(year, 2026), 2030), s = state.settings;
+    const t = s.level === 'custom' ? s.custom : D.vig[y];
+    return {
+      base: +t.base || 0, pel: +t.pel || 0, transp: +t.transp || 0, vest: +t.vest || 0,
+      quin: D.quinquenio[y], noct: D.nocturno[y], fin: D.finde[y], arma: D.arma[y], jefe: D.jefeEquipo[y], noche: D.nochebuena[y]
+    };
+  }
+  function antiguedad(year) {
+    const p = pay(year), s = state.settings;
+    const years = (s.quinquenios || 0) * 5;
+    let cap = 0; if (years >= 25) cap = 0.6; else if (years >= 20) cap = 0.4; else if (years >= 15) cap = 0.25; else if (years >= 5) cap = 0.1;
+    const q = Math.min((s.quinquenios || 0) * p.quin, cap * p.base);
+    return r2(q + (+s.trienios || 0));
+  }
+
+  /* ---------- horas de un turno ---------- */
+  function schedById(id) { return state.schedules.find(x => x.id === id); }
+  // Recorre el turno minuto a minuto: nocturnas (22-06), sábado/domingo/festivo (00-24 del día natural de cada minuto)
+  function shiftStats(sc, dateKey) {
+    const d0 = parseKey(dateKey);
+    const sM = hm(sc.start), eM = hm(sc.end);
+    let dur = (eM - sM + 1440) % 1440; if (dur === 0) dur = 0;
+    const brk = Math.min(+sc.brk || 0, dur);
+    const f = dur ? (dur - brk) / dur : 0;
+    let night = 0, wk = 0, covers = { d: false };
+    const flags = [false, false];
+    for (let t = sM; t < sM + dur; t++) {
+      const off = Math.floor(t / 1440), mod = t % 1440;
+      const isN = mod < 360 || mod >= 1320;
+      if (isN) night++;
+      const dd = off ? addDays(d0, 1) : d0;
+      if (isWeekendOrHoliday(dd)) wk++;
+      // Nochebuena (22:00 del 24 a 06:00 del 25) y Nochevieja
+      if ((off === 0 && mod >= 1320) || (off === 1 && mod < 360)) covers.d = true;
+    }
+    return { hours: (dur - brk) / 60, night: night * f / 60, wk: wk * f / 60, nightPay: 0, nbCover: covers.d };
+  }
+
+  /* ---------- día y mes ---------- */
+  function annualPerDayLicense(year) { return state.settings.jornadaAnual / (daysInYear(year) - D.descansoAnual - D.vacDias); }
+  function annualPerDaySick(year) { return state.settings.jornadaAnual / (daysInYear(year) - D.vacDias); }
+  const vacHoursPerDay = () => state.settings.refMes / D.vacDias;
+
+  function dayInfo(k) {
+    const day = state.days[k] || {};
+    const ids = (day.s || []).filter(id => schedById(id));
+    const r = { key: k, t: day.t || null, bt: day.bt || null, shifts: [], worked: 0, night: 0, wk: 0, nightPay: 0, gun: 0, lead: 0, credit: 0, nb: false };
+    ids.forEach(id => {
+      const sc = schedById(id), st = shiftStats(sc, k);
+      r.shifts.push({ sc, st });
+      r.worked += st.hours; r.night += st.night; r.wk += st.wk;
+      r.nightPay += st.night >= 4 ? Math.min(st.hours, 8) : st.night;
+      if (sc.gun) r.gun += st.hours;
+      if (sc.lead) r.lead += st.hours;
+      const md = k.slice(5);
+      if ((md === '12-24' || md === '12-31') && st.nbCover) r.nb = true;
+    });
+    const y = +k.slice(0, 4);
+    if (r.t === 'V') r.credit = vacHoursPerDay();
+    else if (r.t === 'P') r.credit = r.worked ? Math.min(r.worked, annualPerDayLicense(y)) : 0; // en día libre no suma (art. 52.7 a)
+    else if (r.t === 'B') r.credit = annualPerDaySick(y);
+    if (r.t === 'P') { r.worked = 0; r.night = 0; r.wk = 0; r.nightPay = 0; r.gun = 0; r.lead = 0; r.nb = false; }
+    if (r.t === 'V' || r.t === 'B') { r.worked = 0; r.night = 0; r.wk = 0; r.nightPay = 0; r.gun = 0; r.lead = 0; r.nb = false; }
+    return r;
+  }
+
+  function monthStats(y, m) {
+    const out = { worked: 0, night: 0, wk: 0, nightPay: 0, gun: 0, lead: 0, credit: 0, nb: 0, vac: 0, permit: 0, sick: 0, off: 0, days: dim(y, m), perDay: [] };
+    for (let d = 1; d <= out.days; d++) {
+      const k = key(y, m, d), i = dayInfo(k);
+      out.perDay.push(i);
+      out.worked += i.worked; out.night += i.night; out.wk += i.wk; out.nightPay += i.nightPay; out.gun += i.gun; out.lead += i.lead; out.credit += i.credit;
+      if (i.nb) out.nb++;
+      if (i.t === 'V') out.vac++; else if (i.t === 'P') out.permit++; else if (i.t === 'B') out.sick++; else if (i.t === 'L') out.off++;
+    }
+    out.total = out.worked + out.credit;
+    out.extra = Math.max(0, out.total - state.settings.refMes);
+    return out;
+  }
+  function yearStats(y) {
+    let worked = 0, credit = 0, vac = 0;
+    for (let m = 0; m < 12; m++) { const s = monthStats(y, m); worked += s.worked; credit += s.credit; vac += s.vac; }
+    return { worked, credit, total: worked + credit, vac, vacLeft: D.vacDias - vac, annual: state.settings.jornadaAnual, left: state.settings.jornadaAnual - (worked + credit) };
+  }
+
+  /* ---------- bajas ---------- */
+  // Periodos de baja consecutivos del mismo tipo. Devuelve { 'YYYY-MM-DD': { n, type } } con n = día de baja (1…)
+  function bajaMap(untilKey) {
+    const keys = Object.keys(state.days).filter(k => state.days[k].t === 'B').sort();
+    const map = {}; let prev = null, n = 0, type = null;
+    keys.forEach(k => {
+      const t = state.days[k].bt || 'enf';
+      if (prev && keyOf(addDays(parseKey(prev), 1)) === k && t === type) n++; else { n = 1; type = t; }
+      map[k] = { n, type }; prev = k;
+    });
+    return map;
+  }
+  // % de la base de cotización que se cobra el día n (art. 51 b). Orientativo.
+  function sickPct(n) {
+    if (n <= 3) return 0.5; if (n <= 20) return 0.8; if (n <= 40) return 1; if (n <= 60) return 0.9; if (n <= 90) return 0.8; if (n <= 100) return 0.8; return 0.75;
+  }
+
+  /* ---------- nómina estimada ---------- */
+  function payroll(y, m) {
+    const s = state.settings, P = pay(y), ms = monthStats(y, m), A = antiguedad(y);
+    const pelVar = ms.gun * P.arma;
+    const pelMes = Math.max(P.pel, pelVar);              // el mayor de los dos, nunca la suma (art. 43 a)
+    const ord = P.base + pelMes + A;                    // mensualidad ordinaria (sirve de base de las pagas)
+    const ordPaga = P.base + P.pel + A;                 // paga extra: base + peligrosidad mínima + antigüedad
+    const nocturno = r2(ms.nightPay * P.noct);
+    const finde = r2(ms.wk * P.fin);
+    const hExtra = ((P.base + P.pel + A) * 15) / s.jornadaAnual;   // valor mínimo de la hora extra (art. 53)
+    const extra = r2(ms.extra * hExtra);
+    const jefe = r2(ms.lead * P.jefe);
+    const noche = r2(ms.nb * P.noche);
+    const otros = +s.otros || 0;
+
+    // Baja: el día de baja se cobra al % del art. 51 en lugar del salario ordinario
+    let bajaRed = 0; const bm = bajaMap(); let bajaDias = 0;
+    ms.perDay.forEach(i => {
+      if (i.t !== 'B') return; bajaDias++;
+      const b = bm[i.key]; if (!b) return;
+      const daily = ord / 30, baseCC = (ord + (ordPaga * 3) / 12) / 30;
+      const got = b.type === 'acc' ? daily : Math.min(baseCC * sickPct(b.n), daily * 1.25);
+      bajaRed += Math.max(0, daily - got);
+    });
+    bajaRed = r2(bajaRed);
+
+    const pagaMes = [2, 6, 11].includes(m);               // marzo, julio y diciembre
+    const pagaPaid = s.prorrata ? (ordPaga * 3) / 12 : (pagaMes ? ordPaga : 0);
+
+    const rows = [
+      ['base', P.base], ['pel', pelMes], ['antig', A], ['transp', P.transp], ['vest', P.vest],
+      ['night', nocturno], ['weekend', finde], ['extraHours', extra], ['lead', jefe], ['nb', noche], ['otros', otros]
+    ];
+    if (s.prorrata) rows.push(['paga', r2(pagaPaid)]); else if (pagaMes) rows.push(['paga', r2(pagaPaid)]);
+    if (bajaRed) rows.push(['baja', -bajaRed]);
+    const gross = r2(rows.reduce((a, r) => a + r[1], 0));
+    const salarial = P.base + pelMes + A + nocturno + finde + extra + jefe + noche + otros - bajaRed;
+    const baseCC = Math.min(salarial + (ordPaga * 3) / 12, D.ss.topeMax);
+    const des = s.contratoTemporal ? D.ss.desTemp : D.ss.desIndef;
+    const ssCC = r2(baseCC * D.ss.cc / 100), ssMEI = r2(baseCC * D.ss.mei / 100), ssDes = r2(baseCC * des / 100), ssFP = r2(baseCC * D.ss.fp / 100);
+    const ssTot = r2(ssCC + ssMEI + ssDes + ssFP);
+    const irpfBase = gross - P.transp * 0;                // transporte tributa salvo exención: se muestra sin exención para no subestimar
+    const irpf = r2(irpfBase * (+s.irpf || 0) / 100);
+    return {
+      y, m, P, A, ms, rows, gross, baseCC, ss: { cc: ssCC, mei: ssMEI, des: ssDes, fp: ssFP, tot: ssTot, des_pct: des },
+      irpf, irpfPct: +s.irpf || 0, net: r2(gross - ssTot - irpf), hExtra: r2(hExtra), bajaDias, pagaMes
+    };
+  }
+
+  /* ---------- finiquito (orientativo) ---------- */
+  function finiquito(endKey, vacTaken) {
+    const end = parseKey(endKey), y = end.getFullYear(), P = pay(y), A = antiguedad(y);
+    const ordPaga = P.base + P.pel + A;
+    const dayOfYear = Math.floor((end - new Date(y, 0, 1)) / 86400000) + 1;
+    const lastJul = new Date(end.getMonth() >= 6 ? y : y - 1, 6, 1);
+    const julDays = Math.floor((end - lastJul) / 86400000) + 1;
+    const pNav = r2(ordPaga * dayOfYear / daysInYear(y));
+    const pMar = r2(ordPaga * dayOfYear / daysInYear(y));
+    const pJul = r2(ordPaga * Math.min(julDays, 365) / 365);
+    const vacProp = D.vacDias * dayOfYear / daysInYear(y);
+    const vacPend = Math.max(0, vacProp - (+vacTaken || 0));
+    const dailyVac = (P.base + P.pel + P.transp + P.vest + A) / 30;
+    const vacMoney = r2(vacPend * dailyVac);
+    const diasMes = end.getDate();
+    const salMes = r2(diasMes * (P.base + P.pel + P.transp + P.vest + A) / dim(y, end.getMonth()));
+    const total = r2(pNav + pMar + pJul + vacMoney + salMes);
+    return { dayOfYear, pNav, pMar, pJul, vacProp: r2(vacProp), vacPend: r2(vacPend), vacMoney, diasMes, salMes, total };
+  }
+
+  /* ---------- caducidades ---------- */
+  function expiring(days) {
+    const today = keyOf(new Date()), limit = keyOf(addDays(new Date(), days || 60)), out = [];
+    state.items.forEach(it => { if (it.expires && it.expires <= limit) out.push({ it, expired: it.expires < today }); });
+    return out.sort((a, b) => a.it.expires.localeCompare(b.it.expires));
+  }
+
+  /* ---------- próximo turno / widgets ---------- */
+  function nextShift(from) {
+    const now = from || new Date();
+    for (let i = -1; i < 120; i++) {
+      const d = addDays(now, i), k = keyOf(d), info = dayInfo(k);
+      for (const { sc } of info.shifts) {
+        const s0 = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, hm(sc.start), 0);
+        const e0 = new Date(s0.getTime() + (((hm(sc.end) - hm(sc.start) + 1440) % 1440) || 0) * 60000);
+        if (e0 > now) return { key: k, sc, start: s0, end: e0, running: s0 <= now };
+      }
+    }
+    return null;
+  }
+
+  root.Core = {
+    load, save, get, onChange, replaceState, defaults, dayCode, schedCode,
+    pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
+    holidays, isHoliday, holidayName, clearHolidayCache, isWeekendOrHoliday,
+    pay, antiguedad, schedById, shiftStats, dayInfo, monthStats, yearStats, bajaMap, sickPct, payroll, finiquito, expiring, nextShift,
+    vacHoursPerDay, annualPerDayLicense, annualPerDaySick
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

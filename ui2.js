@@ -1,0 +1,254 @@
+/* Interfaz (2): nómina, convenio, carpeta profesional, ajustes y manual. */
+(function (root) {
+  'use strict';
+  const C = root.Core, U = root.UI, $ = s => document.querySelector(s);
+  const S = () => C.get(), esc = U.esc, t = U.t, ui = U.ui;
+  const acts = {};
+  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+  /* ================= NÓMINA ================= */
+  const LABEL = { lead: 'Responsable de equipo', nb: 'Plus Nochebuena / Nochevieja', otros: 'Otros complementos', baja: 'Baja (ajuste según art. 51)' };
+  async function renderPay() {
+    const y = ui.py, m = ui.pm, p = C.payroll(y, m), l = S().settings.lang, ym = y + '-' + C.pad(m + 1);
+    const lab = k => LABEL[k] || t(k === 'paga' ? 'extraPay' : k);
+    let h = `<div class="nav"><button data-act="pprev">‹</button><div class="t">${U.monthName(m)} ${y}</div><button data-act="pnext">›</button></div>`;
+    if (y < 2026 || y > 2030) h += `<div class="alert">El convenio 2026-2030 sólo tiene tablas para esos años; se usa la tabla más cercana.</div>`;
+    h += `<div class="card" style="text-align:center"><div class="muted small">${t('net')}</div><div class="big">${C.money(p.net)}</div><div class="muted small">${t('gross')}: ${C.money(p.gross)}</div></div>`;
+    h += `<div class="card"><div class="row sp"><h2>${t('breakdown')}</h2>${U.help('nomina')}</div>`;
+    p.rows.forEach(([k, v]) => { if (v !== 0 || ['base', 'pel'].includes(k)) h += `<div class="kv"><span>${esc(lab(k))}${k === 'night' ? ` <span class="muted small">(${C.fmtH(p.ms.nightPay)} h)</span>` : ''}${k === 'weekend' ? ` <span class="muted small">(${C.fmtH(p.ms.wk)} h)</span>` : ''}${k === 'extraHours' ? ` <span class="muted small">(${C.fmtH(p.ms.extra)} h × ${C.money(p.hExtra)})</span>` : ''}</span><b>${C.money(v)}</b></div>`; });
+    h += `<div class="kv"><span><b>${t('gross')}</b></span><b>${C.money(p.gross)}</b></div></div>`;
+    h += `<div class="card"><h2>${t('deductions')}</h2>
+      <div class="kv"><span>Base de cotización</span><b>${C.money(p.baseCC)}</b></div>
+      <div class="kv"><span>Contingencias comunes (4,70 %)</span><b>-${C.money(p.ss.cc)}</b></div>
+      <div class="kv"><span>MEI (0,15 %)</span><b>-${C.money(p.ss.mei)}</b></div>
+      <div class="kv"><span>Desempleo (${String(p.ss.des_pct).replace('.', ',')} %)</span><b>-${C.money(p.ss.des)}</b></div>
+      <div class="kv"><span>Formación profesional (0,10 %)</span><b>-${C.money(p.ss.fp)}</b></div>
+      <div class="kv"><span>${t('irpf')} (${String(p.irpfPct).replace('.', ',')} %)</span><b>-${C.money(p.irpf)}</b></div></div>`;
+    if (p.bajaDias) h += `<div class="alert">Este mes tienes ${p.bajaDias} día(s) de baja. La estimación aplica los porcentajes del art. 51 del convenio. Los 3 primeros días y los dos primeros procesos del año tienen reglas propias: compruébalo con tu empresa.</div>`;
+    // Nómina real
+    const mine = S().payslips.filter(x => x.ym === ym);
+    h += `<div class="card"><div class="row sp"><h2>${t('payslips')}</h2>${U.help('nominareal')}</div>`;
+    for (const ps of mine) {
+      const diff = ps.net ? C.r2(ps.net - p.net) : null;
+      h += `<div class="kv"><span>${ps.net ? 'Líquido real: <b>' + C.money(ps.net) + '</b>' : 'Nómina guardada'}${diff !== null ? ` <span class="badge ${Math.abs(diff) < 15 ? 'ok' : 'warn'}">${diff >= 0 ? '+' : ''}${C.money(diff)} frente a la estimación</span>` : ''}</span><span>${ps.fileId ? `<button class="link" data-open="${ps.fileId}">Ver</button> ` : ''}<button class="link" data-act="rmps" data-id="${ps.id}">×</button></span></div>`;
+    }
+    h += `<label>Líquido real de esta nómina (€)</label><input id="psnet" type="number" step="0.01" inputmode="decimal"><div class="row" style="margin-top:8px"><button class="btn soft sm" data-act="psfile" data-ym="${ym}">PDF o foto</button><button class="btn sm" data-act="pssave" data-ym="${ym}">${t('save')}</button></div></div>`;
+    // Finiquito
+    const today = C.keyOf(new Date());
+    h += `<div class="card"><div class="row sp"><h2>${t('severance')}</h2>${U.help('finiquito')}</div><div class="muted small">Cálculo orientativo: pagas extra proporcionales, vacaciones no disfrutadas y días del mes. No incluye indemnización.</div>
+      <label>Fecha de baja en la empresa</label><input type="date" id="fqd" value="${today}"><label>Días de vacaciones ya disfrutados este año</label><input type="number" id="fqv" value="${C.yearStats(+today.slice(0, 4)).vac}" min="0" max="31">
+      <button class="btn block" style="margin-top:10px" data-act="fq">Calcular</button><div id="fqres"></div></div>`;
+    h += `<p class="small muted" style="text-align:center">${t('disclaimer')}</p>`;
+    return h;
+  }
+  acts.pprev = () => { ui.pm--; if (ui.pm < 0) { ui.pm = 11; ui.py--; } U.render(); };
+  acts.pnext = () => { ui.pm++; if (ui.pm > 11) { ui.pm = 0; ui.py++; } U.render(); };
+  acts.psfile = async el => { const ids = await U.pickFiles(false); if (ids[0]) { ui.psFile = ids[0]; U.toast('Archivo listo: pulsa Guardar'); } };
+  acts.pssave = el => { const net = parseFloat($('#psnet').value); S().payslips.push({ id: U.uid(), ym: el.dataset.ym, net: isNaN(net) ? 0 : net, fileId: ui.psFile || null }); ui.psFile = null; C.save(); };
+  acts.rmps = el => { const s = S(), i = s.payslips.findIndex(x => x.id === el.dataset.id); if (i >= 0) { if (s.payslips[i].fileId) U.Files.del(s.payslips[i].fileId); s.payslips.splice(i, 1); C.save(); } };
+  acts.fq = () => {
+    const f = C.finiquito($('#fqd').value, $('#fqv').value);
+    $('#fqres').innerHTML = `<div style="margin-top:10px"><div class="kv"><span>Paga de Navidad (${f.dayOfYear} días)</span><b>${C.money(f.pNav)}</b></div><div class="kv"><span>Paga de marzo (${f.dayOfYear} días)</span><b>${C.money(f.pMar)}</b></div><div class="kv"><span>Paga de julio</span><b>${C.money(f.pJul)}</b></div>
+      <div class="kv"><span>Vacaciones: ${String(f.vacProp).replace('.', ',')} d generadas − disfrutadas = ${String(f.vacPend).replace('.', ',')} d</span><b>${C.money(f.vacMoney)}</b></div><div class="kv"><span>Salario de ${f.diasMes} día(s) del mes</span><b>${C.money(f.salMes)}</b></div>
+      <div class="kv"><span><b>Total bruto orientativo</b></span><b>${C.money(f.total)}</b></div></div>`;
+  };
+
+  /* ================= CONVENIO ================= */
+  function renderConv() {
+    const sub = ui.sub.conv || 'sal';
+    let h = `<div class="seg"><button class="${sub === 'sal' ? 'on' : ''}" data-act="csub" data-id="sal">${t('salaryTable')}</button><button class="${sub === 'perm' ? 'on' : ''}" data-act="csub" data-id="perm">${t('permits')}</button><button class="${sub === 'txt' ? 'on' : ''}" data-act="csub" data-id="txt">${t('text')}</button></div>`;
+    if (sub === 'sal') {
+      const y = ui.cy || Math.min(Math.max(new Date().getFullYear(), 2026), 2030), V = root.DATA.vig[y];
+      h += `<div class="card"><div class="row sp"><h2>Vigilante de Seguridad</h2><select id="cyear" style="width:100px">${[2026, 2027, 2028, 2029, 2030].map(a => `<option ${a === y ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+        <div class="kv"><span>Salario base (mes)</span><b>${C.money(V.base)}</b></div><div class="kv"><span>Plus de peligrosidad mínimo</span><b>${C.money(V.pel)}</b></div><div class="kv"><span>Plus de transporte</span><b>${C.money(V.transp)}</b></div><div class="kv"><span>Plus de vestuario</span><b>${C.money(V.vest)}</b></div>
+        <div class="kv"><span><b>Total mensual</b></span><b>${C.money(V.base + V.pel + V.transp + V.vest)}</b></div><div class="kv"><span><b>Total anual</b> (3 pagas extra)</span><b>${C.money((V.base + V.pel) * 15 + (V.transp + V.vest) * 12)}</b></div></div>
+        <div class="card"><h2>Pluses por hora</h2><div class="kv"><span>Trabajo nocturno (22 a 6 h)</span><b>${C.money(root.DATA.nocturno[y])}</b></div><div class="kv"><span>Sábado, domingo y festivo</span><b>${C.money(root.DATA.finde[y])}</b></div><div class="kv"><span>Peligrosidad con arma</span><b>${C.money(root.DATA.arma[y])}</b></div><div class="kv"><span>Responsable de equipo</span><b>${C.money(root.DATA.jefeEquipo[y])}</b></div>
+        <div class="kv"><span>Nochebuena o Nochevieja</span><b>${C.money(root.DATA.nochebuena[y])}</b></div><div class="kv"><span>Quinquenio de antigüedad</span><b>${C.money(root.DATA.quinquenio[y])}</b></div></div>
+        <div class="card small"><b>Jornada:</b> 1.782 h al año, 162 h al mes (art. 52). <b>Vacaciones:</b> 31 días naturales (art. 57). <b>Descanso anual:</b> mínimo 96 días (art. 55). <b>Pagas extra:</b> julio, Navidad y marzo (art. 45).<br><br>Fuente: Convenio colectivo estatal de empresas de seguridad 2026-2030, anexos 1 y 2 (BOE-A-2026-8569).</div>`;
+    } else if (sub === 'perm') {
+      h += `<div class="card">${root.DATA.permisos.map(p => `<div class="kv" style="display:block"><b>${esc(p[1])}</b><div>${esc(p[0])}</div><div class="muted small">${esc(p[2])}</div></div>`).join('')}</div><p class="small muted">Resumen sencillo. Las licencias se justifican y se avisa antes. Texto completo en el art. 56 del convenio.</p>`;
+    } else {
+      h += `<input id="csearch" type="search" placeholder="${esc(t('search'))}" value="${esc(ui.sub.q || '')}"><div id="convres"></div>`;
+      setTimeout(convResults, 0);
+    }
+    return h;
+  }
+  function convResults() {
+    const box = $('#convres'); if (!box) return;
+    const q = norm(ui.sub.q || '').trim(), A = root.CONVENIO; let n = 0, h = '';
+    A.forEach((a, i) => {
+      if (q) { const hay = norm(a.n + ' ' + a.t + ' ' + a.x); if (!hay.includes(q)) return; }
+      n++;
+      let snip = '';
+      if (q) { const idx = norm(a.x).indexOf(q); if (idx >= 0) snip = '…' + esc(a.x.slice(Math.max(0, idx - 40), idx + 90)).replace(/\s+/g, ' ') + '…'; }
+      h += `<details data-i="${i}" ${q && n <= 3 ? 'open' : ''}><summary>${esc(a.n)}. ${esc(a.t)}</summary>${snip ? `<div class="small muted">${snip}</div>` : ''}<div class="body"></div></details>`;
+    });
+    box.innerHTML = (q ? `<div class="small muted" style="margin:8px 0">${n} resultado(s)</div>` : '') + h;
+    box.querySelectorAll('details[open]').forEach(fillArt);
+  }
+  function fillArt(d) {
+    const b = d.querySelector('.body'); if (!b || b.dataset.done) return; b.dataset.done = 1;
+    const a = root.CONVENIO[+d.dataset.i], q = (ui.sub.q || '').trim();
+    let x = esc(a.x);
+    if (q) { try { const re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi'); x = x.replace(re, '<mark>$1</mark>'); } catch (e) { } }
+    b.innerHTML = x;
+  }
+  document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('#convres details') && e.target.open) fillArt(e.target); }, true);
+  document.addEventListener('input', e => { if (e.target.id === 'csearch') { ui.sub.q = e.target.value; convResults(); } });
+  document.addEventListener('change', e => { if (e.target.id === 'cyear') { ui.cy = +e.target.value; U.render(); } });
+  acts.csub = el => { ui.sub.conv = el.dataset.id; U.render(); };
+
+  /* ================= CARPETA PROFESIONAL ================= */
+  const CATS = () => [['tip', 'TIP (tarjeta de identidad profesional)'], ['curso', t('courses')], ['tiro', t('gunBook')], ['doc', t('docs')]];
+  const EMERG = [['Emergencias', '112'], ['Policía Nacional', '091'], ['Guardia Civil', '062'], ['Policía Local', '092'], ['Urgencias sanitarias', '061'], ['Bomberos', '080'], ['Toxicología', '915620420']];
+  const FIRST = [
+    ['Antes de actuar (PAS)', 'Protege: comprueba que la zona es segura para ti y para la víctima.\nAvisa: llama al 112 y di qué ha pasado, dónde estás y cuántas víctimas hay.\nSocorre: atiende a la víctima sin ponerte en peligro. No la muevas si sospechas lesión de columna, salvo peligro inmediato.'],
+    ['Parada cardiorrespiratoria (RCP)', '1. Si no responde y no respira con normalidad (menos de 10 segundos de comprobación), llama al 112 y pide un desfibrilador (DEA).\n2. Compresiones en el centro del pecho, con el talón de la mano, a 5-6 cm de profundidad y a un ritmo de 100-120 por minuto.\n3. Alterna 30 compresiones con 2 insuflaciones, si sabes y quieres hacerlas. Si no, sólo compresiones continuas.\n4. En cuanto llegue el DEA, enciéndelo y sigue sus indicaciones. No pares hasta que lleguen los servicios de emergencia o la víctima reaccione.'],
+    ['Atragantamiento', 'Si tose con fuerza, anímale a toser. Si no puede toser, hablar ni respirar: 5 golpes secos entre los omóplatos con la víctima inclinada hacia delante; si no sale, 5 compresiones abdominales (maniobra de Heimlich). Alterna ambas. Si pierde la consciencia, llama al 112 e inicia RCP.'],
+    ['Hemorragias', 'Presión directa y mantenida sobre la herida con una gasa o tela limpia. Si se empapa, añade otra encima sin retirar la primera. Mantén la presión hasta que lleguen los servicios de emergencia. Torniquete sólo si es una extremidad y la presión no controla una hemorragia que pone en peligro la vida.'],
+    ['Quemaduras', 'Enfría con agua fresca (no helada) durante 10-20 minutos. Retira anillos y ropa que no esté pegada. No pongas hielo, cremas ni pomadas y no revientes las ampollas. Cubre con un apósito limpio. Llama al 112 si es extensa, en cara, manos o genitales, o es profunda.'],
+    ['Pérdida de consciencia', 'Si respira: colócala en posición lateral de seguridad y vigila su respiración hasta que lleguen los servicios de emergencia. Si no respira con normalidad: RCP. Si se ha desmayado y se recupera, túmbala y eleva las piernas.'],
+    ['Ictus', 'Cara caída, brazo débil o dormido, habla torpe: llama al 112 de inmediato. Anota la hora en que empezó. No le des comida ni bebida ni medicación.'],
+    ['Fracturas y traumatismos', 'Inmoviliza la zona tal como esté, sin intentar recolocar. Aplica frío envuelto en un paño. Si sospechas lesión de cabeza, cuello o espalda, no la muevas y llama al 112.'],
+    ['Convulsiones', 'Protege la cabeza con algo blando, aparta objetos peligrosos y no la sujetes ni le metas nada en la boca. Cuando termine, colócala en posición lateral. Llama al 112 si dura más de 5 minutos o es la primera vez.']
+  ];
+  async function renderFolder() {
+    let h = '';
+    const ex = C.expiring(60); if (ex.length) h += `<div class="alert ${ex.some(e => e.expired) ? 'bad' : ''}">${ex.map(e => esc(e.it.title) + (e.expired ? ' · <b>caducado</b>' : ' · caduca ' + U.fmtDate(e.it.expires))).join('<br>')}</div>`;
+    CATS().forEach(([c, name]) => {
+      const items = S().items.filter(i => i.cat === c);
+      h += `<div class="card"><div class="row sp"><h2>${esc(name)}</h2><button class="btn soft sm" data-act="itemnew" data-cat="${c}">${t('add')}</button></div>`;
+      if (!items.length) h += `<div class="muted small">—</div>`;
+      items.forEach(i => { const tag = i.expires ? (i.expires < C.keyOf(new Date()) ? '<span class="badge bad">caducado</span>' : i.expires <= C.keyOf(C.addDays(new Date(), 60)) ? '<span class="badge warn">caduca pronto</span>' : '<span class="badge ok">vigente</span>') : '';
+        h += `<div class="kv" data-act="itemedit" data-id="${i.id}" style="cursor:pointer"><span><b>${esc(i.title)}</b>${i.number ? ' · ' + esc(i.number) : ''}<div class="muted small">${i.expires ? 'Caduca ' + U.fmtDate(i.expires) : ''}${i.files.length ? ' · ' + i.files.length + ' archivo(s)' : ''}</div></span>${tag}</div>`; });
+      h += '</div>';
+    });
+    h += `<div class="card"><div class="row sp"><h2>${t('contacts')}</h2><button class="btn soft sm" data-act="contnew">${t('add')}</button></div>`;
+    S().contacts.forEach(c => h += `<div class="kv"><span><b>${esc(c.name)}</b><div class="muted small">${esc(c.role || '')}</div></span><span><a class="link" href="tel:${esc(c.phone)}">${esc(c.phone)}</a> <button class="link" data-act="contdel" data-id="${c.id}">×</button></span></div>`);
+    h += `</div><div class="card"><h2>Teléfonos de emergencia</h2>${EMERG.map(([n, p]) => `<div class="kv"><span>${n}</span><a class="link" href="tel:${p}">${p}</a></div>`).join('')}</div>`;
+    h += `<div class="card"><h2>${t('firstAid')}</h2>${FIRST.map(([a, b]) => `<details><summary>${esc(a)}</summary><div class="body">${esc(b)}</div></details>`).join('')}<p class="small muted">Guía básica de orientación. No sustituye a un curso de primeros auxilios. Ante cualquier duda grave, llama al 112.</p></div>`;
+    return h;
+  }
+  async function openItem(id, keep) {
+    let it = keep && ui.editItem && ui.editItem.id === id ? ui.editItem : null;
+    if (!it) { const src = S().items.find(i => i.id === id); it = src ? JSON.parse(JSON.stringify(src)) : { id: '', cat: ui.newCat, title: ({ tip: 'TIP', tiro: 'Cartilla de tiro' })[ui.newCat] || '', number: '', expires: '', notes: '', files: [] }; }
+    ui.editItem = it;
+    U.modal(`<div class="row sp"><h2>${it.id ? t('edit') : t('add')}</h2><button class="icon" data-act="itemclose">×</button></div>
+      <label>Nombre</label><input id="itt" value="${esc(it.title)}"><label>Número</label><input id="itn" value="${esc(it.number)}"><label>Fecha de caducidad (aviso 60 días antes)</label><input type="date" id="ite" value="${esc(it.expires)}">
+      <label>Notas</label><textarea id="itnotes">${esc(it.notes)}</textarea>${await U.photosHtml(it.files, true)}
+      <div class="row" style="margin-top:8px"><button class="btn soft sm" data-act="itfoto">Hacer foto</button><button class="btn soft sm" data-act="itfile">Archivo</button></div>
+      <div class="row" style="margin-top:14px"><button class="btn block" data-act="itsave">${t('save')}</button>${it.id ? `<button class="btn bad" data-act="itdel">${t('del')}</button>` : ''}</div>`);
+  }
+  const readItem = () => { const it = ui.editItem; it.title = $('#itt').value.trim() || 'Documento'; it.number = $('#itn').value.trim(); it.expires = $('#ite').value; it.notes = $('#itnotes').value; return it; };
+  Object.assign(acts, {
+    itemnew: el => { ui.newCat = el.dataset.cat; ui.editItem = null; openItem(''); },
+    itemedit: el => openItem(el.dataset.id),
+    itemclose: () => { ui.editItem = null; U.closeModal(); },
+    itfoto: async () => { readItem(); const ids = await U.pickFiles(true); ui.editItem.files.push(...ids); openItem(ui.editItem.id, true); },
+    itfile: async () => { readItem(); const ids = await U.pickFiles(false); ui.editItem.files.push(...ids); openItem(ui.editItem.id, true); },
+    itsave: () => { const it = readItem(), s = S(); if (!it.id) { it.id = U.uid(); s.items.push(it); } else { const i = s.items.findIndex(x => x.id === it.id); s.items[i] = it; } ui.editItem = null; U.closeModal(); C.save(); },
+    itdel: () => U.confirmBox('¿Borrar este documento y sus fotos?', () => { const s = S(), it = ui.editItem; it.files.forEach(f => U.Files.del(f)); s.items = s.items.filter(x => x.id !== it.id); ui.editItem = null; C.save(); }),
+    contnew: () => U.modal(`<div class="row sp"><h2>${t('contacts')}</h2><button class="icon" data-act="close">×</button></div><label>Nombre</label><input id="cn"><label>Teléfono</label><input id="cp" type="tel"><label>Cargo o relación</label><input id="cr"><button class="btn block" style="margin-top:14px" data-act="contsave">${t('save')}</button>`),
+    contsave: () => { const n = $('#cn').value.trim(), p = $('#cp').value.trim(); if (!n || !p) return U.toast('Nombre y teléfono'); S().contacts.push({ id: U.uid(), name: n, phone: p, role: $('#cr').value.trim() }); U.closeModal(); C.save(); },
+    contdel: el => { const s = S(); s.contacts = s.contacts.filter(c => c.id !== el.dataset.id); C.save(); }
+  });
+
+  /* ================= AJUSTES ================= */
+  const bind = (path, type) => `data-bind="${path}" data-type="${type || 'str'}"`;
+  const val = path => path.split('.').reduce((o, k) => o && o[k], S());
+  function renderSettings() {
+    const s = S().settings, A = U.android();
+    const inp = (label, path, type, extra) => `<label>${label}</label><input ${bind(path, type === 'number' ? 'num' : 'str')} type="${type || 'text'}" value="${esc(val(path))}" ${extra || ''}>`;
+    const chk = (label, path) => `<label class="chk"><input type="checkbox" ${bind(path, 'bool')} ${val(path) ? 'checked' : ''}> ${label}</label>`;
+    let h = `<div class="card"><h2>${t('language')}</h2><div class="seg">${[['es', 'Castellano'], ['ca', 'Català'], ['eu', 'Euskara']].map(([c, n]) => `<button class="${s.lang === c ? 'on' : ''}" data-act="lang" data-id="${c}">${n}</button>`).join('')}</div>
+      <label>Tema</label><select ${bind('settings.theme')}>${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([v, n]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
+    h += `<div class="card"><h2>${t('region')}</h2><select ${bind('settings.ccaa')} data-after="holidays">${Object.entries(root.DATA.ccaa).map(([k, n]) => `<option value="${k}" ${s.ccaa === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <label>${t('localHolidays')} (2 al año, los marcas tú)</label>${s.localHolidays.map(k => `<div class="kv"><span>${U.fmtDate(k)}</span><button class="link" data-act="lhdel" data-id="${k}">×</button></div>`).join('')}<div class="row"><input type="date" id="lhd"><button class="btn sm" data-act="lhadd">${t('add')}</button></div></div>`;
+    h += `<div class="card"><div class="row sp"><h2>${t('level')} y nómina</h2>${U.help('nomina')}</div><select ${bind('settings.level')}><option value="vig" ${s.level === 'vig' ? 'selected' : ''}>Vigilante de Seguridad (tabla del convenio)</option><option value="custom" ${s.level === 'custom' ? 'selected' : ''}>Otra categoría (introduzco los importes)</option></select>
+      ${s.level === 'custom' ? inp('Sueldo base mensual (€)', 'settings.custom.base', 'number', 'step="0.01"') + inp('Plus de peligrosidad mensual (€)', 'settings.custom.pel', 'number', 'step="0.01"') + inp('Plus de transporte mensual (€)', 'settings.custom.transp', 'number', 'step="0.01"') + inp('Plus de vestuario mensual (€)', 'settings.custom.vest', 'number', 'step="0.01"') : ''}
+      ${inp('Quinquenios cumplidos (desde 1997)', 'settings.quinquenios', 'number', 'min="0" step="1"')}${inp('Trienios anteriores a 1997 (importe mensual €)', 'settings.trienios', 'number', 'step="0.01"')}${inp('Otros complementos fijos al mes (€)', 'settings.otros', 'number', 'step="0.01"')}
+      ${inp('Retención de IRPF (%)', 'settings.irpf', 'number', 'step="0.01"')}${inp('Horas mensuales de referencia (extra a partir de…)', 'settings.refMes', 'number', 'step="1"')}${inp('Jornada anual (h)', 'settings.jornadaAnual', 'number', 'step="1"')}
+      ${chk('Pagas extra prorrateadas en 12 mensualidades', 'settings.prorrata')}${chk('Contrato temporal (desempleo 1,60 %)', 'settings.contratoTemporal')}</div>`;
+    const im = s.importMap, opts = sel => [['-', 'Ignorar'], ['V', 'Vacaciones'], ['L', 'Libre'], ['P', 'Permiso'], ['B', 'Baja']].concat(S().schedules.map(x => [x.id, x.name])).map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    h += `<div class="card"><div class="row sp"><h2>Importar cuadrante (PDF)</h2>${U.help('importar')}</div>
+      ${inp('Tu nombre tal como sale en el cuadrante (para elegir tu fila)', 'settings.importName')}
+      <label>Códigos del cuadrante</label>${Object.keys(im).sort().map(k => `<div class="row sp" style="margin:4px 0"><b style="min-width:54px">${esc(k)}</b><select data-mapcode="${esc(k)}">${opts(im[k])}</select><button class="link" data-act="mapdel" data-id="${esc(k)}">×</button></div>`).join('')}
+      <div class="row" style="margin-top:6px"><input id="mapnew" placeholder="Nuevo código (ej. M3)" style="text-transform:uppercase"><button class="btn sm" data-act="mapadd">${t('add')}</button></div>
+      <button class="btn warn block" style="margin-top:10px" data-act="importpdf">Importar un PDF ahora</button></div>`;
+    h += `<div class="card"><h2>${t('privacy')}</h2><p class="small muted">Todo se guarda sólo en este móvil. Sin registro, sin anuncios y sin datos del servicio.</p>
+      <div class="row"><button class="btn soft" data-act="${s.pin ? 'pinoff' : 'pinset'}">${s.pin ? t('removePin') : t('setPin')}</button></div>
+      ${s.pin && A && A.authenticate ? chk('Desbloquear con huella', 'settings.bio') : ''}
+      <div class="row" style="margin-top:12px"><button class="btn soft block" data-act="export">${t('backup')}</button><button class="btn soft block" data-act="import">${t('restore')}</button></div></div>`;
+    h += `<div class="card"><h2>${t('help')}</h2><button class="btn soft block" data-act="help">Abrir manual</button></div>`;
+    h += `<div class="card small"><h2>Fuentes oficiales</h2>
+      <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8569">Convenio colectivo estatal de empresas de seguridad 2026-2030 (BOE-A-2026-8569)</a><br>
+      <a class="link" href="https://www.boe.es/buscar/act.php?id=BOE-A-2015-11430">Estatuto de los Trabajadores</a><br>
+      <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2025-21667">Fiestas laborales 2026 (BOE-A-2025-21667)</a><br>
+      <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-21254">Fiestas laborales 2027 (BOE-A-2026-21254)</a><br>
+      <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-7296">Cotización a la Seguridad Social 2026 (BOE-A-2026-7296)</a><br>
+      <a class="link" href="https://sede.agenciatributaria.gob.es">Agencia Tributaria (IRPF)</a><p class="muted">Mi Turno es una app independiente. No representa ni está vinculada a ningún organismo público, sindicato ni asociación empresarial. ${t('disclaimer')}</p></div>`;
+    h += `<div class="card"><button class="btn bad block" data-act="wipe">Borrar todos mis datos</button></div>`;
+    return h;
+  }
+  document.addEventListener('change', e => {
+    const el = e.target; if (!el.dataset || !el.dataset.bind) return;
+    const path = el.dataset.bind.split('.'), type = el.dataset.type; let v = el.type === 'checkbox' ? el.checked : el.value;
+    if (type === 'num') v = parseFloat(v) || 0;
+    let o = S(); for (let i = 0; i < path.length - 1; i++) o = o[path[i]]; o[path[path.length - 1]] = v;
+    if (el.dataset.after === 'holidays' || el.dataset.bind === 'settings.ccaa') C.clearHolidayCache();
+    C.save();
+  });
+  document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.mapcode !== undefined) { S().settings.importMap[el.dataset.mapcode] = el.value; C.save(); } });
+  async function exportAll() {
+    const files = {}; for (const id of await U.Files.keys()) { const r = await U.Files.get(id); const b64 = await new Promise(res => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1]); f.readAsDataURL(r.blob); }); files[id] = { name: r.name, type: r.type, b64 }; }
+    const json = JSON.stringify({ app: 'miturno', v: 1, date: new Date().toISOString(), state: S(), files });
+    const name = 'MiTurno_copia_' + C.keyOf(new Date()) + '.json';
+    const A = U.android();
+    if (A && A.saveFile) A.saveFile(name, 'application/json', btoa(unescape(encodeURIComponent(json))));
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name; a.click(); }
+  }
+  function importAll() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
+    i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (d.app !== 'miturno') throw 0;
+      for (const [id, f] of Object.entries(d.files || {})) { const bin = atob(f.b64), u = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); await U.Files.set(id, { blob: new Blob([u], { type: f.type }), name: f.name, type: f.type }); }
+      C.clearHolidayCache(); C.replaceState(d.state); U.toast('Copia restaurada'); } catch (e) { U.toast('Ese archivo no es una copia de Mi Turno'); } };
+    i.click();
+  }
+  Object.assign(acts, {
+    lang: el => { S().settings.lang = el.dataset.id; C.save(); },
+    lhadd: () => { const v = $('#lhd').value; if (!v) return; const s = S().settings; if (!s.localHolidays.includes(v)) s.localHolidays.push(v); s.localHolidays.sort(); C.clearHolidayCache(); C.save(); },
+    lhdel: el => { const s = S().settings; s.localHolidays = s.localHolidays.filter(k => k !== el.dataset.id); C.clearHolidayCache(); C.save(); },
+    pinset: () => U.modal(`<div class="row sp"><h2>${t('setPin')}</h2><button class="icon" data-act="close">×</button></div><label>PIN (4 a 8 cifras)</label><input id="p1" type="password" inputmode="numeric" maxlength="8"><label>Repite el PIN</label><input id="p2" type="password" inputmode="numeric" maxlength="8"><button class="btn block" style="margin-top:14px" data-act="pinsave">${t('save')}</button>`),
+    pinsave: async () => { const a = $('#p1').value, b = $('#p2').value; if (!/^\d{4,8}$/.test(a)) return U.toast('4 a 8 cifras'); if (a !== b) return U.toast('No coinciden'); S().settings.pin = await U.sha(a); U.closeModal(); C.save(); },
+    pinoff: () => U.confirmBox('¿Quitar el PIN?', () => { S().settings.pin = null; S().settings.bio = false; C.save(); }, t('removePin')),
+    export: exportAll, import: importAll,
+    mapadd: () => { const k = ($('#mapnew').value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!k) return; S().settings.importMap[k] = S().settings.importMap[k] || '-'; C.save(); },
+    mapdel: el => { delete S().settings.importMap[el.dataset.id]; C.save(); },
+    wipe: () => U.confirmBox('Se borrarán turnos, notas, fotos y ajustes de este móvil. No se puede deshacer.', async () => { for (const k of await U.Files.keys()) await U.Files.del(k); localStorage.removeItem('miturno.v1'); location.reload(); })
+  });
+
+  /* ================= MANUAL ================= */
+  const HELP = [
+    ['inicio', 'Primeros pasos', 'Mi Turno guarda tus turnos, tus horas y una estimación de tu nómina. Todo se queda en tu móvil: no hay registro, ni anuncios, ni envío de datos.\n\n1. En Ajustes elige tu comunidad autónoma (para los festivos) y revisa tu categoría y tus quinquenios.\n2. En Calendario, pulsa «Turnos» para crear o ajustar tus horarios (nombre, horas y color).\n3. Marca tus días con «Marcado rápido» o tocando cada día.'],
+    ['marcado', 'Marcar turnos deslizando el dedo', 'Pulsa «Marcado rápido», elige un turno (o Vacaciones, Libre o Borrar) y desliza el dedo por los días del calendario. Activa «+ horarios en el mismo día» si quieres sumar un segundo turno (por ejemplo mañana y noche) al mismo día; las horas de todos se suman. Pulsa «Terminar» al acabar.'],
+    ['dia', 'Un día en detalle', 'Toca un día para abrir su hoja: puedes cambiar los turnos, marcar Vacaciones, Permiso, Baja o Libre, escribir una nota con fotos y archivos, y crear recordatorios con alarma a la hora exacta. Los días con nota llevan un punto naranja y los que tienen recordatorio, un punto azul.'],
+    ['horas', 'Cómo se cuentan las horas', 'Nocturnas: entre las 22:00 y las 06:00. Fin de semana y festivos: las horas trabajadas desde las 00:00 del sábado hasta las 24:00 del domingo y en festivos. Horas extra: las que superan las horas mensuales de referencia (162 h por defecto, art. 53). Jornada anual: 1.782 h (art. 52); las vacaciones suman 162/31 h por día, un permiso en día de trabajo suma lo programado con un máximo de 1.782/(365−96−31) h, y un permiso en día libre no suma horas (art. 52.7). Los festivos incluyen los nacionales, los de tu comunidad y los locales que añadas en Ajustes.'],
+    ['nomina', 'Nómina estimada', 'Se calcula con la tabla salarial del convenio 2026-2030: salario base, plus de peligrosidad mínimo (o por hora con arma si es mayor), transporte y vestuario, antigüedad (quinquenios), nocturnidad, fines de semana y festivos, horas extra, responsable de equipo y plus de Nochebuena y Nochevieja. Las pagas de marzo, julio y diciembre salen en su mes o prorrateadas. Se descuentan la cotización a la Seguridad Social (4,70 % contingencias comunes, 0,15 % MEI, desempleo y formación) y el IRPF con el porcentaje que tú indiques. Es una estimación: tu empresa puede aplicar condiciones distintas.'],
+    ['nominareal', 'Comparar con tu nómina real', 'En Nómina, guarda el PDF o la foto de tu nómina y escribe el líquido real. Verás la diferencia con la estimación del mes para comprobar que las cuentas cuadran.'],
+    ['finiquito', 'Finiquito', 'Indica la fecha de baja en la empresa y los días de vacaciones que ya has disfrutado. Se calculan las pagas extra proporcionales, las vacaciones no disfrutadas y los días del mes trabajados. No incluye indemnizaciones.'],
+    ['bajas', 'Bajas por enfermedad o accidente', 'En la hoja de un día pulsa «Baja» y elige enfermedad o accidente laboral. Los días de baja seguidos forman un proceso. En accidente laboral se complementa hasta el 100 %. En enfermedad se aplican los tramos del art. 51: días 1-3 el 50 % (una vez al año), 4-20 hasta el 80 %, 21-40 el 100 %, 41-60 el 90 %, 61-90 el 80 %.'],
+    ['convenio', 'Convenio siempre a mano', 'En Convenio tienes la tabla salarial, los permisos retribuidos explicados de forma sencilla y el texto oficial completo con buscador. Funciona sin cobertura.'],
+    ['carpeta', 'Tu carpeta profesional', 'Guarda tu TIP, títulos y cursos, cartilla de tiro y otros documentos con fotos hechas al momento. Si indicas la fecha de caducidad, la app te avisa 60 días antes. También tienes tu agenda de contactos, teléfonos de emergencia y una guía básica de primeros auxilios.'],
+    ['copias', 'Copias de seguridad y candado', 'En Ajustes puedes poner un PIN (y huella si tu móvil la permite). «Copia de seguridad» crea un archivo que puedes guardar en tu teléfono o en Drive; «Restaurar copia» lo recupera, también en otro móvil.'],
+    ['importar', 'Importar el cuadrante en PDF', 'Pulsa «Importar cuadrante (PDF)» en el calendario y elige tu PDF individual, o compártelo desde WhatsApp o el correo con «Compartir ▸ Mi Turno». La app busca los días del 1 al 31 y el código de cada día, detecta el mes y te enseña una vista previa antes de aplicar.\n\nCada código (M, T, N, M1, T1, M2, T2, V, L, AP, IT…) se traduce a uno de tus horarios o a Vacaciones, Libre, Permiso o Baja. Si aparece un código nuevo, la vista previa te pregunta qué es y lo recuerda para la próxima vez. Si en una casilla pone un horario (por ejemplo 07:00-15:00), se usa ese horario y, si no existe, se crea.\n\nSi el cuadrante tiene varias personas, elige tu fila; escribe tu nombre en Ajustes para que la elija sola. El PDF tiene que tener texto (no sirve una foto escaneada). Las notas y los recordatorios no se tocan.'],
+    ['widgets', 'Widgets', 'Desde la pantalla de inicio de Android, añade los widgets «Próximo turno», «Mi semana» y «Mi mes». Se actualizan cada vez que abres la app.']
+  ];
+  function openHelp(topic) {
+    ui.helpQ = ''; U.modal(`<div class="row sp"><h2>${t('help')}</h2><button class="icon" data-act="close">×</button></div><input id="hq" type="search" placeholder="Buscar…"><div id="hres"></div>`);
+    const draw = () => { const q = norm(ui.helpQ); $('#hres').innerHTML = HELP.filter(h => !q || norm(h[1] + h[2]).includes(q)).map(h => `<details ${topic === h[0] || (q && true) ? 'open' : ''}><summary>${esc(h[1])}</summary><div class="body">${esc(h[2])}</div></details>`).join('') || '<div class="muted">Sin resultados</div>'; };
+    $('#hq').oninput = e => { ui.helpQ = e.target.value; topic = null; draw(); }; draw();
+    if (topic) setTimeout(() => { const o = document.querySelector('#hres details[open]'); o && o.scrollIntoView(); }, 50);
+  }
+
+  root.UI2 = { renderPay, renderConv, renderFolder, renderSettings, openHelp, openItem, acts };
+})(window);

@@ -1,0 +1,328 @@
+/* Interfaz: marco, calendario, hojas de día, horarios, puente con Android. */
+(function (root) {
+  'use strict';
+  const C = root.Core, $ = s => document.querySelector(s);
+  const S = () => C.get();
+  const L = () => S().settings.lang;
+  const t = k => ((root.I18N[L()] || {})[k]) || root.I18N.es[k] || k;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+  const ui = { tab: 'cal', y: new Date().getFullYear(), m: new Date().getMonth(), quick: null, add: false, py: new Date().getFullYear(), pm: new Date().getMonth(), sub: {} };
+  const acts = {};
+  const android = () => root.Android || null;
+
+  /* ---------- ficheros (fotos, PDF) en IndexedDB ---------- */
+  const Files = (() => {
+    let dbp;
+    const db = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('miturno-files', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+    const tx = (mode, fn) => db().then(d => new Promise((res, rej) => { const q = fn(d.transaction('f', mode).objectStore('f')); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
+    return {
+      put: async (blob, name) => { const id = uid(); await tx('readwrite', s => s.put({ blob, name: name || '', type: blob.type }, id)); return id; },
+      get: id => tx('readonly', s => s.get(id)),
+      del: id => tx('readwrite', s => s.delete(id)),
+      keys: () => tx('readonly', s => s.getAllKeys()),
+      set: (id, rec) => tx('readwrite', s => s.put(rec, id))
+    };
+  })();
+  const urlCache = {};
+  async function fileUrl(id) { if (urlCache[id]) return urlCache[id]; const r = await Files.get(id); if (!r) return null; return (urlCache[id] = URL.createObjectURL(r.blob)); }
+  async function shrink(file) {
+    if (!/^image\//.test(file.type)) return file;
+    try {
+      const bmp = await createImageBitmap(file), max = 1600, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      return await new Promise(r => cv.toBlob(b => r(b || file), 'image/jpeg', 0.82));
+    } catch (e) { return file; }
+  }
+  function pickFiles(capture) {
+    return new Promise(res => {
+      const i = document.createElement('input'); i.type = 'file'; i.accept = capture ? 'image/*' : 'image/*,application/pdf'; i.multiple = !capture;
+      if (capture) i.setAttribute('capture', 'environment');
+      i.onchange = async () => { const out = []; for (const f of i.files) { const b = await shrink(f); out.push(await Files.put(b, f.name)); } res(out); };
+      i.click();
+    });
+  }
+  // Rejilla de miniaturas con botón de borrar
+  async function photosHtml(ids, removable) {
+    let h = '<div class="photos">';
+    for (const id of ids || []) {
+      const rec = await Files.get(id); if (!rec) continue;
+      const isImg = /^image\//.test(rec.type);
+      h += `<div class="ph" data-open="${id}">${isImg ? `<img src="${await fileUrl(id)}" alt="">` : 'PDF'}${removable ? `<button class="x" data-act="rmfile" data-id="${id}">×</button>` : ''}</div>`;
+    }
+    return h + '</div>';
+  }
+  function openFile(id) {
+    Files.get(id).then(r => { if (!r) return; const u = URL.createObjectURL(r.blob);
+      if (android() && android().openFile) { const fr = new FileReader(); fr.onload = () => android().openFile(r.name || 'archivo', r.type, String(fr.result).split(',')[1]); fr.readAsDataURL(r.blob); }
+      else window.open(u, '_blank'); });
+  }
+
+  /* ---------- utilidades de interfaz ---------- */
+  function toast(msg) { const e = $('#toast'); e.textContent = msg; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 2600); }
+  function modal(html, mount) {
+    const m = $('#modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false;
+    m.onclick = e => { if (e.target === m) closeModal(); };
+    if (mount) mount(m.firstChild);
+  }
+  function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+  function confirmBox(msg, ok, label) {
+    modal(`<h2>${esc(msg)}</h2><div class="row"><button class="btn bad block" data-act="confirm-yes">${esc(label || t('del'))}</button><button class="btn soft block" data-act="close">${t('cancel')}</button></div>`);
+    acts['confirm-yes'] = () => { closeModal(); ok(); };
+  }
+  const monthName = (m, l) => root.I18N.months[l || L()][m];
+  const fmtDate = k => { const d = C.parseKey(k); return d.getDate() + ' ' + monthName(d.getMonth()) + ' ' + d.getFullYear(); };
+  const help = topic => `<button class="icon" style="width:26px;height:26px;font-size:13px" data-act="help" data-topic="${topic}">?</button>`;
+
+  /* ---------- navegación ---------- */
+  const TABS = [
+    ['cal', 'cal', '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>'],
+    ['pay', 'pay', '<rect x="3" y="6" width="18" height="12" rx="3"/><circle cx="12" cy="12" r="2.5"/>'],
+    ['conv', 'conv', '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/>'],
+    ['folder', 'folder', '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'],
+    ['set', 'more', '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>']
+  ];
+  function renderTabs() {
+    $('#tabs').innerHTML = TABS.map(([id, k, ico]) => `<button class="${ui.tab === id ? 'on' : ''}" data-act="tab" data-id="${id}"><svg viewBox="0 0 24 24">${ico}</svg>${t(k)}</button>`).join('');
+    $('#title').textContent = t('app');
+  }
+  async function render() {
+    renderTabs();
+    const v = $('#view'), st = v.scrollTop;
+    document.documentElement.setAttribute('data-theme', S().settings.theme || 'auto');
+    const fn = { cal: renderCal, pay: root.UI2.renderPay, conv: root.UI2.renderConv, folder: root.UI2.renderFolder, set: root.UI2.renderSettings }[ui.tab];
+    v.innerHTML = await fn();
+    if (ui.tab === 'folder' || ui.tab === 'cal') hydratePhotos();
+    v.scrollTop = st;
+  }
+  async function hydratePhotos() { /* las miniaturas se resuelven en cada render */ }
+
+  /* ---------- calendario ---------- */
+  function cellParts(k, today) {
+    const info = C.dayInfo(k), dt = C.parseKey(k), hol = C.isHoliday(k), we = dt.getDay() === 0 || dt.getDay() === 6;
+    const note = S().notes[k], rem = S().reminders.some(r => r.date === k);
+    let inner = `<span class="n">${dt.getDate()}</span><div class="bars">` + info.shifts.map(x => `<div class="bar" style="background:${x.sc.color}"></div>`).join('') + '</div>';
+    if (info.t) inner += `<span class="tag ${info.t}">${{ V: 'Vac', P: 'Perm', B: 'Baja', L: 'Libre' }[info.t]}</span>`;
+    if (info.shifts.length && !info.t) inner += `<span class="code">${esc(C.dayCode(k))}</span>`;
+    if (note || rem) inner += `<div class="dots">${note ? '<span class="dot"></span>' : ''}${rem ? '<span class="dot r"></span>' : ''}</div>`;
+    return { cls: 'cell' + (hol ? ' hol' : '') + (we ? ' we' : '') + (k === today ? ' today' : ''), inner };
+  }
+  function renderCal() {
+    const y = ui.y, m = ui.m, today = C.keyOf(new Date());
+    const first = new Date(y, m, 1), lead = C.dowMon(first), days = C.dim(y, m);
+    const ms = C.monthStats(y, m), ys = C.yearStats(y), l = L();
+    let h = '';
+    const exp = C.expiring(30);
+    if (exp.length && ui.tab === 'cal') h += `<div class="alert ${exp.some(e => e.expired) ? 'bad' : ''}" data-act="tab" data-id="folder">${exp.map(e => esc(e.it.title) + (e.expired ? ' · caducado' : ' · caduca ' + fmtDate(e.it.expires))).join('<br>')}</div>`;
+    h += `<div class="nav"><button data-act="prev">‹</button><div class="t">${monthName(m)} ${y}</div><button data-act="next">›</button></div>`;
+    h += `<div class="row sp" style="margin-bottom:6px"><button class="btn soft sm" data-act="today">${t('today')}</button><div class="row"><button class="btn soft sm" data-act="quickstart">${t('quickMark')}</button><button class="btn soft sm" data-act="sched">${t('shifts')}</button></div></div>
+      <button class="btn warn block" style="margin-bottom:8px" data-act="importpdf">Importar cuadrante (PDF)</button>`;
+    if (ui.quick) {
+      h += `<div class="quick"><div class="small" style="margin-bottom:8px">${t('quickHelp')}</div><div class="chips">`;
+      S().schedules.forEach(s => h += `<button class="chip ${ui.quick === s.id ? 'on' : ''}" data-act="qsel" data-id="${s.id}"><i style="background:${s.color}"></i><b>${esc(s.code || '')}</b> ${esc(s.name)}</button>`);
+      h += `<button class="chip ${ui.quick === 'V' ? 'on' : ''}" data-act="qsel" data-id="V">${t('vacation')}</button><button class="chip ${ui.quick === 'L' ? 'on' : ''}" data-act="qsel" data-id="L">${t('off')}</button><button class="chip ${ui.quick === 'X' ? 'on' : ''}" data-act="qsel" data-id="X">${t('clear')}</button></div>`;
+      h += `<label class="chk"><input type="checkbox" id="qadd" ${ui.add ? 'checked' : ''}> + horarios en el mismo día</label><button class="btn block" style="margin-top:8px" data-act="qstop">${t('stop')}</button></div>`;
+    }
+    h += `<div class="grid ${ui.quick ? 'paint' : ''}" id="grid">`;
+    root.I18N.days[l].forEach(d => h += `<div class="dow">${d}</div>`);
+    for (let i = 0; i < lead; i++) h += '<div></div>';
+    for (let d = 1; d <= days; d++) { const k = C.key(y, m, d), p = cellParts(k, today); h += `<div class="${p.cls}" data-k="${k}">${p.inner}</div>`; }
+    h += '</div>';
+    // Resumen del mes
+    h += `<div class="card"><div class="row sp"><h2>${t('hoursWorked')} · ${monthName(m)}</h2>${help('horas')}</div>
+      <div class="row"><div class="stat"><b>${C.fmtH(ms.total)}</b><span>${t('hoursWorked')}</span></div><div class="stat"><b>${C.fmtH(ms.night)}</b><span>${t('hoursNight')}</span></div></div>
+      <div class="row" style="margin-top:8px"><div class="stat"><b>${C.fmtH(ms.wk)}</b><span>${t('hoursWeekend')}</span></div><div class="stat" style="background:var(--accent-soft)"><b>${C.fmtH(ms.extra)}</b><span>${t('hoursExtra')} (&gt; ${S().settings.refMes} h)</span></div></div></div>`;
+    const pct = Math.min(100, Math.round(ys.total / ys.annual * 100));
+    h += `<div class="card"><div class="row sp"><h2>${t('yearHours')} ${y}</h2></div><div class="row sp small"><span>${C.fmtH(ys.total)} / ${ys.annual} h</span><span>${pct}%</span></div><div class="bar-track" style="margin:6px 0"><div class="bar-fill" style="width:${pct}%"></div></div>
+      <div class="kv"><span>${t('vacLeft')}</span><b>${ys.vacLeft} / 31</b></div></div>`;
+    // Recordatorios del mes
+    const rems = S().reminders.filter(r => r.date.startsWith(y + '-' + C.pad(m + 1))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    h += `<div class="card"><h2>${t('reminders')}</h2>${rems.length ? rems.map(r => `<div class="kv"><span><b>${C.parseKey(r.date).getDate()}</b> · ${esc(r.time)} · ${esc(r.text)}</span><button class="link" data-act="rmrem" data-id="${r.id}">×</button></div>`).join('') : `<div class="muted small">${t('noReminders')}</div>`}</div>`;
+    h += `<div class="row" style="margin-top:6px"><button class="btn soft block" data-act="pdfmonth">${t('exportPdf')}</button></div><p class="small muted" style="text-align:center">${t('disclaimer')}</p>`;
+    return h;
+  }
+
+  /* ---------- hoja del día ---------- */
+  async function openDay(k) {
+    const day = S().days[k] || {}, ids = day.s || [], d = C.parseKey(k), hol = C.holidayName(k), note = S().notes[k] || { text: '', files: [] };
+    const info = C.dayInfo(k);
+    const rems = S().reminders.filter(r => r.date === k);
+    let h = `<div class="row sp"><h2>${d.getDate()} ${monthName(d.getMonth())} ${d.getFullYear()}</h2><button class="icon" data-act="close">×</button></div>`;
+    if (hol) h += `<div class="muted small" style="margin:-6px 0 8px;color:var(--holiday)">${esc(hol)}</div>`;
+    h += `<div class="chips">` + S().schedules.map(s => `<button class="chip ${ids.includes(s.id) ? 'on' : ''}" data-act="dtoggle" data-k="${k}" data-id="${s.id}"><i style="background:${s.color}"></i><b>${esc(s.code || '')}</b> ${esc(s.name)} <span class="muted small">${s.start}-${s.end}</span></button>`).join('') + `</div>`;
+    h += `<div class="chips" style="margin-top:10px">`;
+    [['V', t('vacation')], ['P', t('permit')], ['B', t('sick')], ['L', t('off')]].forEach(([c, n]) => h += `<button class="chip ${day.t === c ? 'on' : ''}" data-act="dtype" data-k="${k}" data-id="${c}">${n}</button>`);
+    h += `<button class="chip" data-act="dclear" data-k="${k}">${t('clear')}</button></div>`;
+    if (day.t === 'B') h += `<div class="seg"><button class="${(day.bt || 'enf') === 'enf' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="enf">Enfermedad</button><button class="${day.bt === 'acc' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="acc">Accidente laboral</button></div><div class="small muted">Se cobra según el art. 51 del convenio (orientativo).</div>`;
+    if (info.shifts.length || info.credit) h += `<div class="card small"><div class="kv"><span>${t('hoursWorked')}</span><b>${C.fmtH(info.worked + info.credit)}</b></div><div class="kv"><span>${t('hoursNight')}</span><b>${C.fmtH(info.night)}</b></div><div class="kv"><span>${t('hoursWeekend')}</span><b>${C.fmtH(info.wk)}</b></div></div>`;
+    h += `<label>${t('note')}</label><textarea id="ntext" placeholder="…">${esc(note.text)}</textarea><div id="nphotos">${await photosHtml(note.files, true)}</div>
+      <div class="row" style="margin-top:8px"><button class="btn soft sm" data-act="nfoto" data-k="${k}">Foto</button><button class="btn soft sm" data-act="nfile" data-k="${k}">Archivo</button><button class="btn sm" data-act="nsave" data-k="${k}">${t('save')}</button></div>`;
+    h += `<label>${t('reminders')}</label>${rems.map(r => `<div class="kv"><span>${esc(r.time)} · ${esc(r.text)}</span><button class="link" data-act="rmrem" data-id="${r.id}" data-k="${k}">×</button></div>`).join('')}
+      <div class="row"><input type="time" id="rtime" value="08:00" style="width:110px"><input id="rtext" placeholder="${t('reminder')}"><button class="btn sm" data-act="addrem" data-k="${k}">${t('add')}</button></div>`;
+    modal(h);
+    ui.dayOpen = k;
+  }
+  const reopenDay = () => ui.dayOpen && openDay(ui.dayOpen);
+
+  function setDay(k, fn, silent) { const s = S(); const d = Object.assign({}, s.days[k] || {}); fn(d); delete d.c; if (!(d.s && d.s.length) && !d.t) delete s.days[k]; else s.days[k] = d; C.save(silent); }
+
+  /* ---------- horarios ---------- */
+  function openSched() {
+    let h = `<div class="row sp"><h2>${t('shifts')}</h2><button class="icon" data-act="close">×</button></div>`;
+    S().schedules.forEach(s => h += `<div class="card row sp"><div class="row"><i style="width:14px;height:14px;border-radius:50%;background:${s.color}"></i><div><b>${esc(s.code || '')}</b> · <b>${esc(s.name)}</b><div class="small muted">${s.start}–${s.end}${s.brk ? ' · -' + s.brk + ' min' : ''}${s.gun ? ' · arma' : ''}${s.lead ? ' · resp.' : ''} · ${C.fmtH(C.shiftStats(s, '2026-03-04').hours)} h</div></div></div><button class="btn soft sm" data-act="schedit" data-id="${s.id}">${t('edit')}</button></div>`);
+    h += `<button class="btn block" data-act="schedit" data-id="">${t('add')}</button>`;
+    modal(h);
+  }
+  const PALETTE = ['#1a738c', '#d9a72b', '#17324d', '#2f7d5b', '#b91c1c', '#6b4fb0', '#4fb0c8', '#c4703a', '#7a8794', '#c2558a'];
+  function editSched(id) {
+    const s = S().schedules.find(x => x.id === id) || { id: '', name: '', color: PALETTE[S().schedules.length % PALETTE.length], start: '07:00', end: '15:00', brk: 0, gun: false, lead: false };
+    modal(`<div class="row sp"><h2>${s.id ? t('edit') : t('add')}</h2><button class="icon" data-act="sched">×</button></div>
+      <div class="row"><div style="flex:2"><label>${t('schedName')}</label><input id="sn" value="${esc(s.name)}"></div><div style="flex:1"><label>Código</label><input id="sc" value="${esc(s.code || '')}" maxlength="4" placeholder="M" style="text-transform:uppercase"></div></div>
+      <div class="row"><div style="flex:1"><label>${t('start')}</label><input type="time" id="ss" value="${s.start}"></div><div style="flex:1"><label>${t('end')}</label><input type="time" id="se" value="${s.end}"></div></div>
+      <label>Descanso no retribuido (minutos)</label><input type="number" id="sb" value="${s.brk || 0}" min="0" inputmode="numeric">
+      <label>${t('color')}</label><div class="chips" id="pal">${PALETTE.map(c => `<button class="chip ${c === s.color ? 'on' : ''}" data-act="pal" data-c="${c}" style="padding:10px"><i style="background:${c};width:18px;height:18px"></i></button>`).join('')}</div>
+      <label class="chk"><input type="checkbox" id="sg" ${s.gun ? 'checked' : ''}> ${t('withGun')} (plus de peligrosidad por hora)</label>
+      <label class="chk"><input type="checkbox" id="sl" ${s.lead ? 'checked' : ''}> ${t('teamLead')} (plus por hora)</label>
+      <div class="row" style="margin-top:14px"><button class="btn block" data-act="schedsave" data-id="${s.id}">${t('save')}</button>${s.id ? `<button class="btn bad" data-act="scheddel" data-id="${s.id}">${t('del')}</button>` : ''}</div>`);
+    ui.palColor = s.color;
+  }
+
+  /* ---------- impresión del mes ---------- */
+  function printMonth() {
+    const y = ui.y, m = ui.m, ms = C.monthStats(y, m);
+    let rows = '';
+    ms.perDay.forEach((i, idx) => {
+      const d = idx + 1, dt = new Date(y, m, d), nm = root.I18N.days[L()][C.dowMon(dt)];
+      const txt = i.t ? { V: t('vacation'), P: t('permit'), B: t('sick'), L: t('off') }[i.t] : (i.shifts.length ? C.dayCode(i.key) + ' · ' : '') + i.shifts.map(x => x.sc.start + '-' + x.sc.end).join(' + ');
+      rows += `<tr class="${C.isHoliday(i.key) || dt.getDay() % 6 === 0 ? 'hl' : ''}"><td>${d} ${nm}</td><td>${esc(txt)}</td><td class="r">${i.worked + i.credit ? C.fmtH(i.worked + i.credit) : ''}</td><td class="r">${i.night ? C.fmtH(i.night) : ''}</td><td class="r">${i.wk ? C.fmtH(i.wk) : ''}</td></tr>`;
+    });
+    $('#print').innerHTML = `<h1>${esc(t('app'))} · ${monthName(m)} ${y}</h1><table><tr><th>Día</th><th>Horario</th><th class="r">Horas</th><th class="r">Noct.</th><th class="r">Fin sem./fest.</th></tr>${rows}
+      <tr><th colspan="2">Total</th><th class="r">${C.fmtH(ms.total)}</th><th class="r">${C.fmtH(ms.night)}</th><th class="r">${C.fmtH(ms.wk)}</th></tr></table>
+      <p>Horas extra (más de ${S().settings.refMes} h): ${C.fmtH(ms.extra)} · Vacaciones: ${ms.vac} d · Permisos: ${ms.permit} d · Baja: ${ms.sick} d</p>`;
+    if (android() && android().printPage) android().printPage(); else window.print();
+  }
+
+  /* ---------- puente con Android: alarmas y widgets ---------- */
+  let syncT;
+  function syncNative() {
+    clearTimeout(syncT);
+    syncT = setTimeout(() => {
+      const A = android(); if (!A) return;
+      try {
+        if (A.clearAlarms) {
+          A.clearAlarms();
+          const now = Date.now();
+          S().reminders.forEach(r => { const [hh, mm] = r.time.split(':').map(Number), d = C.parseKey(r.date); d.setHours(hh, mm, 0, 0); if (d.getTime() > now) A.setAlarm(r.id, d.getTime(), r.text || t('reminder')); });
+          // aviso 1 hora antes de cada turno de los próximos 14 días no se programa: sólo recordatorios del usuario
+        }
+        if (A.pushWidgetData) A.pushWidgetData(JSON.stringify(widgetData()));
+      } catch (e) { console.warn('native', e); }
+    }, 400);
+  }
+  function widgetData() {
+    const now = new Date(), nx = C.nextShift(now), l = L();
+    const week = []; const mon = C.addDays(now, -C.dowMon(now));
+    for (let i = 0; i < 7; i++) { const d = C.addDays(mon, i), k = C.keyOf(d), inf = C.dayInfo(k);
+      week.push({ d: root.I18N.days[l][i], n: d.getDate(), today: k === C.keyOf(now), hol: C.isHoliday(k), txt: inf.t ? { V: 'Vac', P: 'Perm', B: 'Baja', L: 'Libre' }[inf.t] : C.dayCode(k), color: inf.shifts[0] ? inf.shifts[0].sc.color : '' }); }
+    const ms = C.monthStats(now.getFullYear(), now.getMonth());
+    const notes = Object.keys(S().notes).filter(k => k >= C.keyOf(now)).sort().slice(0, 3).map(k => k.slice(8) + '/' + k.slice(5, 7) + ': ' + (S().notes[k].text || '').slice(0, 40));
+    return {
+      next: nx ? { name: (C.dayCode(nx.key) || nx.sc.code) + ' · ' + nx.sc.name, day: nx.key, start: nx.sc.start, end: nx.sc.end, running: nx.running, startMs: nx.start.getTime(), endMs: nx.end.getTime(), color: nx.sc.color } : null,
+      week, month: { label: monthName(now.getMonth()) + ' ' + now.getFullYear(), hours: C.fmtH(ms.total), night: C.fmtH(ms.night), wk: C.fmtH(ms.wk), extra: C.fmtH(ms.extra), vac: ms.vac }, notes, updated: Date.now()
+    };
+  }
+
+  /* ---------- candado ---------- */
+  async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('miturno:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+  function showLock() {
+    const el = $('#lock'); el.hidden = false;
+    el.innerHTML = `<h2>${esc(t('app'))}</h2><div class="muted">${t('enterPin')}</div><input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"><div id="pinerr" class="small" style="color:var(--bad);min-height:18px"></div>
+      <button class="btn" data-act="unlock">${t('unlock')}</button>${S().settings.bio && android() && android().authenticate ? `<button class="btn soft" data-act="bio">${t('biometric')}</button>` : ''}`;
+    setTimeout(() => { const p = $('#pin'); p && p.focus(); if (S().settings.bio && android() && android().authenticate) android().authenticate(); }, 200);
+  }
+  root.onBiometricResult = ok => { if (ok) { $('#lock').hidden = true; } };
+  acts.unlock = async () => { const v = $('#pin').value; if ((await sha(v)) === S().settings.pin) $('#lock').hidden = true; else { $('#pinerr').textContent = t('wrongPin'); $('#pin').value = ''; } };
+  acts.bio = () => android() && android().authenticate();
+
+  /* ---------- acciones ---------- */
+  Object.assign(acts, {
+    tab: el => { ui.tab = el.dataset.id; closeModal(); render(); $('#view').scrollTop = 0; },
+    close: closeModal,
+    prev: () => { ui.m--; if (ui.m < 0) { ui.m = 11; ui.y--; } render(); },
+    next: () => { ui.m++; if (ui.m > 11) { ui.m = 0; ui.y++; } render(); },
+    today: () => { const n = new Date(); ui.y = n.getFullYear(); ui.m = n.getMonth(); render(); },
+    quickstart: () => { ui.quick = S().schedules[0] ? S().schedules[0].id : 'V'; render(); },
+    qsel: el => { ui.quick = el.dataset.id; render(); },
+    qstop: () => { ui.quick = null; render(); },
+    sched: openSched,
+    schedit: el => editSched(el.dataset.id),
+    pal: el => { ui.palColor = el.dataset.c; document.querySelectorAll('#pal .chip').forEach(c => c.classList.toggle('on', c.dataset.c === ui.palColor)); },
+    schedsave: el => {
+      const id = el.dataset.id, name = $('#sn').value.trim(); if (!name) return toast('Pon un nombre');
+      const o = { id: id || 's' + uid(), code: ($('#sc').value || '').trim().toUpperCase() || C.schedCode(name), name, color: ui.palColor, start: $('#ss').value || '07:00', end: $('#se').value || '15:00', brk: +$('#sb').value || 0, gun: $('#sg').checked, lead: $('#sl').checked };
+      const s = S(); const i = s.schedules.findIndex(x => x.id === id); if (i >= 0) s.schedules[i] = o; else s.schedules.push(o); C.save(); openSched();
+    },
+    scheddel: el => confirmBox('¿Borrar este horario? Se quitará de los días donde esté.', () => { const s = S(); s.schedules = s.schedules.filter(x => x.id !== el.dataset.id); Object.values(s.days).forEach(d => d.s = (d.s || []).filter(i => i !== el.dataset.id)); C.save(); openSched(); }),
+    dtoggle: el => { setDay(el.dataset.k, d => { d.s = d.s || []; const i = d.s.indexOf(el.dataset.id); if (i >= 0) d.s.splice(i, 1); else d.s.push(el.dataset.id); if (d.t === 'V' || d.t === 'L' || d.t === 'B') d.t = null; }); reopenDay(); },
+    dtype: el => { setDay(el.dataset.k, d => { if (d.t === el.dataset.id) { d.t = null; delete d.bt; } else { d.t = el.dataset.id; if (d.t === 'B') d.bt = d.bt || 'enf'; if (d.t !== 'P') d.s = []; } }); reopenDay(); },
+    dbt: el => { setDay(el.dataset.k, d => d.bt = el.dataset.id); reopenDay(); },
+    dclear: el => { const s = S(); delete s.days[el.dataset.k]; C.save(); reopenDay(); },
+    nsave: el => { const k = el.dataset.k, s = S(), n = s.notes[k] || { text: '', files: [] }; n.text = $('#ntext').value; if (!n.text.trim() && !n.files.length) delete s.notes[k]; else s.notes[k] = n; C.save(); toast(t('save') + ' ✓'); },
+    nfoto: async el => { const ids = await pickFiles(true); addNoteFiles(el.dataset.k, ids); },
+    nfile: async el => { const ids = await pickFiles(false); addNoteFiles(el.dataset.k, ids); },
+    rmfile: async el => {
+      const id = el.dataset.id, s = S(); let hit = false;
+      Object.keys(s.notes).forEach(k => { const i = s.notes[k].files.indexOf(id); if (i >= 0) { s.notes[k].files.splice(i, 1); hit = true; } });
+      s.items.forEach(it => { const i = it.files.indexOf(id); if (i >= 0) { it.files.splice(i, 1); hit = true; } });
+      if (ui.editItem) { const i = ui.editItem.files.indexOf(id); if (i >= 0) { ui.editItem.files.splice(i, 1); hit = true; } }
+      await Files.del(id); C.save(); if (ui.editItem) root.UI2.openItem(ui.editItem.id, true); else reopenDay();
+    },
+    addrem: el => { const k = el.dataset.k, tx = $('#rtext').value.trim() || t('reminder'); S().reminders.push({ id: uid(), date: k, time: $('#rtime').value || '08:00', text: tx }); C.save(); reopenDay(); toast(t('reminder') + ' ✓'); },
+    rmrem: el => { const s = S(); s.reminders = s.reminders.filter(r => r.id !== el.dataset.id); C.save(); if (el.dataset.k) reopenDay(); },
+    pdfmonth: printMonth,
+    help: el => root.UI2.openHelp(el && el.dataset ? el.dataset.topic : null)
+  });
+  async function addNoteFiles(k, ids) { const s = S(), n = s.notes[k] || { text: $('#ntext') ? $('#ntext').value : '', files: [] }; n.files.push(...ids); s.notes[k] = n; C.save(); reopenDay(); }
+
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-open]'); if (o && !e.target.closest('.x')) return openFile(o.dataset.open);
+    const el = e.target.closest('[data-act]'); if (!el) {
+      const cell = e.target.closest('.cell[data-k]'); if (cell && !ui.quick) openDay(cell.dataset.k); return;
+    }
+    const f = acts[el.dataset.act] || (root.UI2.acts || {})[el.dataset.act]; if (f) f(el, e);
+  });
+  // Marcado rápido deslizando el dedo
+  let painting = false, lastK = null, dirty = false;
+  function paint(k) {
+    if (!k || k === lastK || !ui.quick) return; lastK = k;
+    const add = $('#qadd') && $('#qadd').checked; ui.add = add;
+    setDay(k, d => {
+      const q = ui.quick;
+      if (q === 'X') { delete d.s; d.t = null; delete d.bt; return; }
+      if (q === 'V' || q === 'L') { d.s = []; d.t = q; delete d.bt; return; }
+      d.t = null; delete d.bt; d.s = d.s || [];
+      if (add) { if (!d.s.includes(q)) d.s.push(q); } else d.s = [q];
+    }, true);
+    const el = document.querySelector('.cell[data-k="' + k + '"]');   // se actualiza la celda sin sustituirla, para no cortar el gesto
+    if (el) { const p = cellParts(k, C.keyOf(new Date())); el.className = p.cls; el.innerHTML = p.inner; }
+    dirty = true;
+  }
+  const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest('.cell[data-k]'); return c && c.dataset.k; };
+  document.addEventListener('pointerdown', e => { if (ui.quick && e.target.closest('#grid')) { try { e.target.releasePointerCapture(e.pointerId); } catch (x) { } painting = true; lastK = null; paint(cellAt(e.clientX, e.clientY)); } });
+  document.addEventListener('pointermove', e => { if (painting) paint(cellAt(e.clientX, e.clientY)); });
+  const stopPaint = () => { painting = false; if (dirty) { dirty = false; C.save(); } };
+  document.addEventListener('pointerup', stopPaint); document.addEventListener('pointercancel', stopPaint);
+  document.addEventListener('input', e => { if (e.target.id === 'qadd') ui.add = e.target.checked; });
+
+  /* ---------- arranque ---------- */
+  root.UI = { ui, acts, t, esc, uid, Files, fileUrl, photosHtml, pickFiles, toast, modal, closeModal, confirmBox, render, fmtDate, monthName, help, openFile, syncNative, sha, android };
+  C.load();
+  document.addEventListener('DOMContentLoaded', () => {   // ui2.js se carga después de este archivo
+    C.onChange(() => { render(); syncNative(); });
+    if (S().settings.pin) showLock();
+    render(); syncNative();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); syncNative(); } });
+    if (!S().settings.manualSeen) { S().settings.manualSeen = true; C.save(); setTimeout(() => root.UI2.openHelp(null), 600); }
+  });
+})(window);
