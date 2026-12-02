@@ -164,3 +164,70 @@ main{padding-bottom:150px}
 .qbig button b{font-size:24px;font-weight:800;line-height:1.1}
 .qbig button span{font-size:10px;color:var(--muted)}
 .qbig button.on{border-color:var(--primary);background:var(--primary-soft);color:var(--primary)}
+/* ---- v3: poner turnos con una barra de fichas abajo (tocar ficha y tocar días) ---- */
+.top .icon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.top .edit[hidden]{display:none}
+.quick.qbar{position:fixed;left:0;right:0;bottom:0;z-index:7;margin:0;border:0;border-radius:18px 18px 0 0;background:var(--card);box-shadow:0 -6px 24px rgba(0,0,0,.14);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+body.editing .tabs{display:none}
+body.editing main{padding-bottom:200px}
+.qhead{display:flex;align-items:center;gap:10px;padding:0 14px 8px}
+.qhint{flex:1;font-size:13px;color:var(--muted);font-weight:600}
+.quick .qadd{text-transform:none;letter-spacing:0;display:flex;align-items:center;gap:6px;margin:0;font-size:12px;font-weight:600;color:var(--muted)}
+.qadd input{width:18px;height:18px;margin:0}
+.quick .qhead .btn{margin:0!important;padding:7px 16px}
+.qrow{display:flex;gap:8px;overflow-x:auto;padding:4px 14px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.qrow::-webkit-scrollbar{display:none}
+.qt{flex:none;width:62px;height:62px;border-radius:14px;border:0;background:var(--c);color:var(--tc);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);padding:0}
+.qt b{font-size:21px;font-weight:800;line-height:1}
+.qt span{font-size:9.5px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;max-width:58px;text-overflow:ellipsis}
+.qt.st b{font-size:17px}
+.qt.lib{box-shadow:inset 0 0 0 1.5px var(--line)}
+.qt.del{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.qt.on{outline:3px solid var(--ink);outline-offset:2px}
+.cell .code.sc{display:block}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px;margin:4px 0 12px}
+.qgrid .qt{width:auto}
+/* ---- v3: vistas Semana / Mes / Año ---- */
+.vsel{margin:6px 0 8px}
+.wview{background:var(--card);border-radius:var(--radius);overflow:hidden;margin-bottom:10px}
+.wrow{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;min-height:62px}
+.wrow:last-child{border-bottom:0}
+.wrow.today{box-shadow:inset 4px 0 0 var(--primary)}
+.wd{width:40px;text-align:center;flex:none}
+.wd span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted)}
+.wd b{font-size:22px;font-weight:800;line-height:1.1}
+.wd.red b{color:var(--holiday)}
+.wrow[style*=background] .wd span,.wrow[style*=background] .muted{color:#55545c}
+.wrow[style*=background] .wd.red b{color:#b91c1c}
+.wmain{flex:1;min-width:0}
+.wchip{display:inline-block;background:var(--c);color:var(--tc);border-radius:7px;padding:3px 10px;font-weight:800;font-size:14px;margin:0 4px 3px 0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.wdesc{font-size:13px;color:inherit;opacity:.8}
+.wnote{font-size:12px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wh{font-weight:800;font-variant-numeric:tabular-nums;font-size:14px}
+.yview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.ymon{background:var(--card);border-radius:12px;padding:8px 6px;cursor:pointer}
+.ymt{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 4px}
+.ymt b{font-size:13px;text-transform:capitalize;color:var(--primary)}
+.ymt span{font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ygrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.ygrid i{aspect-ratio:1;border-radius:3px;font-style:normal;font-size:7.5px;color:var(--muted);display:flex;align-items:center;justify-content:center;font-weight:600}
+.ygrid i.e{visibility:hidden}
+.ygrid i.r{color:var(--holiday)}
+.ygrid i.td{outline:2px solid var(--primary);outline-offset:1px}
+.sum3 div:only-child{flex:1}
+/* Días de otro mes que rellenan los huecos: tenues y sin poder tocarse */
+.cell.out{opacity:.32;pointer-events:none;filter:saturate(.6)}
+.cell.out .dots,.cell.out .nt{display:none}
+.st-row{gap:10px;margin:7px 0}
+#mapnew::placeholder{text-transform:none}
+/* Lista de turnos con horario y horas que computa */
+.slist{display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--card)}
+.srow{display:flex;align-items:center;gap:12px;padding:9px 4px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%}
+.srow:last-child{border-bottom:0}
+.srow .wchip{margin:0}
+.sinfo{flex:1;min-width:0;display:flex;flex-direction:column}
+.sinfo b{font-size:15px}
+.sinfo span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.scomp{text-align:right;font-weight:800;font-size:16px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;line-height:1.1}
+.scomp small{font-size:10.5px;font-weight:600;color:var(--muted)}
+.row[hidden],[hidden]{display:none!important}

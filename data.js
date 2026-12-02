@@ -68,3 +68,8 @@ window.DATA = {
     ["Descanso anual compensatorio (jornada diaria de 8 h o más)", "Mínimo 96 días naturales", "Art. 55"]
   ]
 };
+/* Fiestas locales de Málaga capital (aprobadas por el Pleno del Ayuntamiento de Málaga; BOJA). */
+window.DATA.localMalaga = {
+  '2026-08-19': 'Incorporación de Málaga a la Corona de Castilla', '2026-09-08': 'Virgen de la Victoria',
+  '2027-08-19': 'Incorporación de Málaga a la Corona de Castilla', '2027-09-08': 'Virgen de la Victoria'
+};

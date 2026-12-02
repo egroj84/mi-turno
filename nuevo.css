@@ -1,0 +1,96 @@
+/* Mi Turno — diseño v3 (estilo «Mi Turno», html[data-style=app]).
+   Calendario limpio a toda anchura con líneas finas; cada turno es una pastilla de su color con el código.
+   Se mantienen los colores de los estados y roles del Cuadrante (V, PR, IT, HS, PNR, jefe de equipo, inspector). */
+html[data-style=app]{
+  --bg:#f2f2f7; --card:#ffffff; --ink:#111114; --muted:#8a8a90; --line:#e4e4ea;
+  --primary:#5856d6; --primary-soft:#ececfb; --primary-ink:#ffffff;
+  --soft:#f2f2f7; --cell-bg:transparent; --cell-border:transparent; --info:#f2f2f7;
+  --halo:rgba(88,86,214,.35); --halo0:rgba(88,86,214,0); --halo-w:4px;
+  --radius:14px; --shadow:none;
+}
+@media (prefers-color-scheme:dark){
+  html[data-style=app][data-theme=auto]{ --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989f; --line:#2f2f33; --primary:#7d7aff; --primary-soft:#26254a; --primary-ink:#fff; --soft:#2c2c2e; --info:#2c2c2e; --halo:rgba(125,122,255,.8); --halo0:rgba(125,122,255,.12); --halo-w:5px; }
+}
+html[data-style=app][data-theme=dark]{ --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989f; --line:#2f2f33; --primary:#7d7aff; --primary-soft:#26254a; --primary-ink:#fff; --soft:#2c2c2e; --info:#2c2c2e; --halo:rgba(125,122,255,.8); --halo0:rgba(125,122,255,.12); --halo-w:5px; }
+
+html[data-style=app] body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,Roboto,sans-serif}
+
+/* Cabecera: título grande y botones sin caja, en el color principal */
+html[data-style=app] .top{border:0;margin:0;padding:10px 16px 2px}
+html[data-style=app] .top h1{font-size:30px;font-weight:800;text-transform:none;letter-spacing:-.6px}
+html[data-style=app] .topbtns{gap:4px}
+html[data-style=app] .icon{border:0;background:transparent;color:var(--primary);width:38px;height:38px;border-radius:50%;font-size:19px}
+html[data-style=app] .top .plus{font-size:30px;font-weight:300;line-height:1;padding:0}
+html[data-style=app] .top .edit{background:var(--primary);color:#fff}
+html[data-style=app] .top .edit svg{width:17px;height:17px}
+html[data-style=app] main{padding:2px 0 120px}
+html[data-style=app] main>*:not(.mview):not(.dowrow):not(.nav):not(.qbar){margin-left:16px;margin-right:16px}
+
+/* Tarjetas agrupadas tipo iPhone */
+html[data-style=app] .card{border:0;border-radius:var(--radius);padding:14px 16px}
+html[data-style=app] .card h2,html[data-style=app] .card h3{text-transform:none;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:0}
+
+/* Hoy: tarjeta blanca con la pastilla del turno */
+html[data-style=app] .hoy{background:var(--card);border:0;border-radius:var(--radius);padding:12px 14px;margin-top:6px;margin-bottom:10px}
+html[data-style=app] .hoy-code{min-width:52px;height:52px;border-radius:12px;font-size:22px;background:var(--soft);color:var(--ink)}
+html[data-style=app] .hoy-t{color:var(--primary);letter-spacing:.6px;font-size:11.5px}
+html[data-style=app] .hoy-s{font-size:15px}
+html[data-style=app] .hoy-m{font-size:12.5px}
+
+/* Mes: título grande a la izquierda y flechas a la derecha */
+html[data-style=app] .nav{margin:4px 16px 6px;gap:2px}
+html[data-style=app] .nav .t{order:-1;flex:1;text-transform:capitalize;font-size:22px;font-weight:800;color:var(--ink);letter-spacing:-.4px}
+html[data-style=app] .nav button{border:0;background:transparent;color:var(--primary);font-size:26px;width:38px;height:38px}
+
+/* Calendario a toda anchura con líneas finas */
+html[data-style=app] .dowrow{background:var(--card);margin:0;padding:6px 0 4px;gap:0;border-bottom:1px solid var(--line)}
+html[data-style=app] .dow{font-size:11px;font-weight:600;text-transform:uppercase}
+html[data-style=app] .mview{background:var(--card);margin:0 0 4px;border-bottom:1px solid var(--line)}
+html[data-style=app] .mpane{padding:0}
+html[data-style=app] .mpane .grid{gap:0}
+html[data-style=app] .cell{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;min-height:64px;padding:4px 3px 6px;gap:3px;justify-content:flex-start}
+html[data-style=app] .mpane .grid>div:not(.cell){border-bottom:1px solid var(--line)}
+html[data-style=app] .cell .n{font-size:13px;font-weight:600;color:var(--ink)}
+html[data-style=app] .cell.hol .n,html[data-style=app] .cell.we .n{color:var(--holiday)}
+html[data-style=app] .cell.tint .n{color:#2b2b30}
+html[data-style=app] .cell.tint.hol .n,html[data-style=app] .cell.tint.we .n{color:#b91c1c}
+html[data-style=app] .cell .bars{display:none}
+html[data-style=app] .cell .code{font-size:15px;font-weight:800;margin-top:2px}
+html[data-style=app] .cell .code.sc{background:var(--c);color:var(--tc);border-radius:7px;width:calc(100% - 4px);padding:4px 0;font-size:14px;margin-top:3px}
+html[data-style=app] .cell.tint .code:not(.sc){color:#1d1c22}
+html[data-style=app] .cell.today{border-radius:10px;border:0}
+html[data-style=app] .cell .dots{top:5px;right:4px}
+html[data-style=app] .legend{margin:8px 16px 0}
+html[data-style=app] .legend i{border:0}
+
+/* Resumen */
+html[data-style=app] .sum{padding:12px 8px}
+html[data-style=app] .sum3 b{font-size:21px}
+html[data-style=app] .sum-det{padding:0 8px}
+
+/* Controles */
+html[data-style=app] .btn{border-radius:12px;font-weight:600}
+html[data-style=app] .btn.warn{border:0}
+html[data-style=app] .seg{background:#e4e4ea;border-radius:9px;padding:2px}
+html[data-style=app] .seg button{border-radius:7px;padding:7px 4px}
+html[data-style=app] .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+@media (prefers-color-scheme:dark){ html[data-style=app][data-theme=auto] .seg{background:#2c2c2e} html[data-style=app][data-theme=auto] .seg button.on{background:#636366;color:#fff} }
+html[data-style=app][data-theme=dark] .seg{background:#2c2c2e}
+html[data-style=app][data-theme=dark] .seg button.on{background:#636366;color:#fff}
+html[data-style=app] .chip{border:0;background:var(--soft)}
+html[data-style=app] .chip.on{background:var(--primary);color:#fff}
+html[data-style=app] input,html[data-style=app] select,html[data-style=app] textarea{border:0;background:var(--soft);border-radius:10px}
+html[data-style=app] .alert{border:0;border-radius:var(--radius)}
+html[data-style=app] .stat{background:var(--soft)}
+
+/* Hojas */
+html[data-style=app] .sheet{border-radius:16px 16px 0 0;padding-top:22px;position:relative}
+html[data-style=app] .sheet::before{content:"";position:absolute;top:7px;left:50%;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:var(--line)}
+html[data-style=app] .fabmenu button{border:0;border-radius:var(--radius)}
+html[data-style=app] .fabmenu button svg{stroke:var(--primary)}
+
+/* Barra de pestañas tipo iPhone */
+html[data-style=app] .tabs{background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+html[data-style=app] .tabs button{font-size:10px;font-weight:500}
+html[data-style=app] .tabs button.on{color:var(--primary)}
+html[data-style=app] .sheet input,html[data-style=app] .sheet select,html[data-style=app] .sheet textarea{background:var(--card)}

@@ -26,7 +26,7 @@
   const defaults = () => ({
     v: 1,
     settings: {
-      lang: 'es', ccaa: 'AN', localHolidays: [], level: 'vig',
+      lang: 'es', ccaa: 'AN', localHolidays: Object.keys((root.DATA || {}).localMalaga || {}), lhMalaga: true, level: 'vig',
       custom: { base: 0, pel: 0, transp: 0, vest: 0 },
       quinquenios: 0, trienios: 0, otros: 0,
       prorrata: false, contratoTemporal: false, irpf: 10,
@@ -86,6 +86,10 @@
         state.schedules = state.schedules.filter(x => !gone.has(x.id));
         Object.values(state.days).forEach(d => { if (d.s) d.s = d.s.filter(id => !gone.has(id)); if (d.col === 'violeta') delete d.col; if (d.t === 'HSD') d.t = 'L'; });
         state.settings.pin = null; state.settings.bio = false;
+        if (!state.settings.lhMalaga) {   // v3.0: fiestas locales de Málaga capital puestas de serie (una sola vez)
+          state.settings.lhMalaga = true; const lm = Object.keys((root.DATA || {}).localMalaga || {});
+          state.settings.localHolidays = Array.from(new Set((state.settings.localHolidays || []).concat(lm))).sort();
+        }
         Object.values(state.days).forEach(d => { if (d.lead) { d.role = 'je'; delete d.lead; } });
       }
     } catch (e) { state = defaults(); }
@@ -124,7 +128,7 @@
       const [md, name, who] = row.split('|');
       if (who === 'ALL' || who.split(' ').includes(cc)) map[year + '-' + md] = name;
     });
-    state.settings.localHolidays.forEach(k => { if (k.startsWith(year + '-')) map[k] = 'Festivo local'; });
+    state.settings.localHolidays.forEach(k => { if (k.startsWith(year + '-')) map[k] = (root.DATA.localMalaga || {})[k] ? 'Fiesta local de Málaga · ' + root.DATA.localMalaga[k] : 'Festivo local'; });
     return (hcache[ck] = map);
   }
   // Años sin calendario publicado: sólo los festivos fijos comunes.
@@ -165,11 +169,16 @@
     return out;
   }
   const schedHours = sc => sc.start + '-' + sc.end + (sc.start2 && sc.end2 ? ' + ' + sc.start2 + '-' + sc.end2 : '');
+  // Horas que computa un turno (fijas si se han puesto; si no, duración menos descanso)
+  function schedComp(sc) { if (+sc.comp > 0) return +sc.comp; const dur = segments(sc).reduce((a, x) => a + x[1] - x[0], 0); return Math.max(0, dur - Math.min(+sc.brk || 0, dur)) / 60; }
+  const fmtNum = h => String(Math.round(h * 100) / 100).replace('.', ',');
   function shiftStats(sc, dateKey) {
     const d0 = parseKey(dateKey), segs = segments(sc);
     const dur = segs.reduce((a, s) => a + s[1] - s[0], 0);
     const brk = Math.min(+sc.brk || 0, dur);
-    const f = dur ? (dur - brk) / dur : 0;
+    // «Computa»: si el turno tiene horas fijas que computa, mandan esas; si no, la duración menos el descanso
+    const comp = +sc.comp > 0 ? Math.round(+sc.comp * 60) : dur - brk;
+    const f = dur ? comp / dur : 0;
     let night = 0, wk = 0, covers = { d: false };
     for (const [sM, eM] of segs) for (let t = sM; t < eM; t++) {
       const off = Math.floor(t / 1440), mod = t % 1440;
@@ -180,7 +189,7 @@
       // Nochebuena (22:00 del 24 a 06:00 del 25) y Nochevieja
       if ((off === 0 && mod >= 1320) || (off === 1 && mod < 360)) covers.d = true;
     }
-    return { hours: (dur - brk) / 60, night: night * f / 60, wk: wk * f / 60, nightPay: 0, nbCover: covers.d };
+    return { hours: comp / 60, night: night * f / 60, wk: wk * f / 60, nightPay: 0, nbCover: covers.d };
   }
 
   /* ---------- día y mes ---------- */
@@ -364,7 +373,7 @@
 
   root.Core = {
     load, save, get, onChange, replaceState, defaults, schedHours, segments, dayCode, schedCode, dayRole, dayColor, TYPES, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
-    pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
+    schedComp, fmtNum, pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
     holidays, isHoliday, holidayName, clearHolidayCache, isWeekendOrHoliday,
     pay, antiguedad, schedById, shiftStats, dayInfo, monthStats, yearStats, carryOver, bajaMap, sickPct, payroll, finiquito, expiring, nextShift,
     vacHoursPerDay, annualPerDayLicense, annualPerDaySick
