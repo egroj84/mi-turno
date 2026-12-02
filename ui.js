@@ -90,6 +90,7 @@
     $('#tabs').innerHTML = TABS.map(([id, k, ico]) => `<button class="${ui.tab === id ? 'on' : ''}" data-act="tab" data-id="${id}"><svg viewBox="0 0 24 24">${ico}</svg>${t(k)}</button>`).join('');
     const tk = (TABS.find(x => x[0] === ui.tab) || [])[1];
     $('#title').textContent = (S().settings.style === 'ios' && tk) ? t(tk) : t('app');   // estilo iOS: título grande con el nombre de la sección
+    const tp = $('#topplus'); if (tp) tp.hidden = !(S().settings.style === 'ios' && ui.tab === 'cal' && !ui.quick);   // estilo iOS: el + va en la barra de arriba
   }
   async function render() {
     renderTabs();
@@ -99,6 +100,7 @@
     const fn = { cal: renderCal, pay: root.UI2.renderPay, conv: root.UI2.renderConv, folder: root.UI2.renderFolder, set: root.UI2.renderSettings }[ui.tab];
     v.innerHTML = await fn();
     if (ui.tab === 'folder' || ui.tab === 'cal') hydratePhotos();
+    if (ui.tab === 'cal' && root.UI_fit) root.UI_fit();
     v.scrollTop = st;
   }
   async function hydratePhotos() { /* las miniaturas se resuelven en cada render */ }
@@ -160,7 +162,7 @@
     const exp = C.expiring(30);
     if (exp.length && ui.tab === 'cal') h += `<div class="alert ${exp.some(e => e.expired) ? 'bad' : ''}" data-act="tab" data-id="folder">${exp.map(e => esc(e.it.title) + (e.expired ? ' · caducado' : ' · caduca ' + fmtDate(e.it.expires))).join('<br>')}</div>`;
     if (!ui.quick) h += todayCard();
-    h += `<div class="nav"><button data-act="prev">‹</button><div class="t" data-act="today" title="Volver a hoy">${monthName(m)} ${y}</div><button data-act="next">›</button></div>`;
+    h += `<div class="nav"><button data-act="prevA">‹</button><div class="t" data-act="today" title="Volver a hoy">${monthName(m)} ${y}</div><button data-act="nextA">›</button></div>`;
     if (ui.quick) {
       // Los más usados (M, T, N y L) primero y en grande; el resto debajo, en pequeño
       const MAIN = ['M', 'T', 'N'], big = MAIN.map(c => S().schedules.find(x => x.code === c)).filter(Boolean);
@@ -172,11 +174,17 @@
       h += `<button class="chip ${ui.quick === 'X' ? 'on' : ''}" data-act="qsel" data-id="X">${t('clear')}</button></div>`;
       h += `<label class="chk"><input type="checkbox" id="qadd" ${ui.add ? 'checked' : ''}> + horarios en el mismo día</label><button class="btn block" style="margin-top:8px" data-act="qstop">${t('stop')}</button></div>`;
     }
-    h += `<div class="grid ${ui.quick ? 'paint' : ''}" id="grid">`;
-    root.I18N.days[l].forEach(d => h += `<div class="dow">${d}</div>`);
-    for (let i = 0; i < lead; i++) h += '<div></div>';
-    for (let d = 1; d <= days; d++) { const k = C.key(y, m, d), p = cellParts(k, today); h += `<div class="${p.cls}" style="${p.style}" data-k="${k}">${p.inner}</div>`; }
-    h += '</div>' + legendHtml(y, m);
+    // Días de la semana fijos; debajo, una «tira» con el mes anterior, el actual y el siguiente para deslizar como un scroll
+    h += `<div class="grid dowrow">` + root.I18N.days[l].map(d => `<div class="dow">${d}</div>`).join('') + '</div>';
+    const pane = (yy, mm, id) => {
+      const f = new Date(yy, mm, 1); let g = `<div class="mpane"><div class="grid"${id ? ' id="grid"' : ''}>`;
+      for (let i = 0; i < C.dowMon(f); i++) g += '<div></div>';
+      for (let d = 1; d <= C.dim(yy, mm); d++) { const k = C.key(yy, mm, d), p = cellParts(k, today); g += `<div class="${p.cls}" style="${p.style}" data-k="${k}">${p.inner}</div>`; }
+      return g + '</div></div>';
+    };
+    const pv = new Date(y, m - 1, 1), nxm = new Date(y, m + 1, 1);
+    h += `<div class="mview" id="mview"><div class="mtrack" id="mtrack">${pane(pv.getFullYear(), pv.getMonth())}${pane(y, m, true)}${pane(nxm.getFullYear(), nxm.getMonth())}</div></div>`;
+    h += legendHtml(y, m);
     // Un solo resumen del mes: tres cifras; al tocarlo se despliega el detalle
     const ca = C.carryOver(y, m)[m], pct = Math.min(100, Math.floor(ys.total / ys.annual * 1000) / 10), open = !!ui.sumOpen;
     h += `<div class="card sum" data-act="sumtoggle">
@@ -330,6 +338,8 @@
     close: closeModal,
     prev: () => { ui.m--; if (ui.m < 0) { ui.m = 11; ui.y--; } render(); },
     next: () => { ui.m++; if (ui.m > 11) { ui.m = 0; ui.y++; } render(); },
+    prevA: () => root.UI_slide(-1),   // flechas: el mismo deslizamiento suave
+    nextA: () => root.UI_slide(1),
     today: () => { const n = new Date(); ui.y = n.getFullYear(); ui.m = n.getMonth(); render(); $('#view').scrollTop = 0; },
     quickstart: () => { closeModal(); const m = S().schedules.find(x => x.code === 'M') || S().schedules[0]; ui.quick = m ? m.id : 'L'; render(); $('#view').scrollTop = 0; },
     fab: openFab,
@@ -375,12 +385,13 @@
   document.addEventListener('click', e => {
     const o = e.target.closest('[data-open]'); if (o && !e.target.closest('.x')) return openFile(o.dataset.open);
     const el = e.target.closest('[data-act]'); if (!el) {
-      const cell = e.target.closest('.cell[data-k]'); if (cell && !ui.quick && !(ui.swiped && Date.now() - ui.swiped < 400)) openDay(cell.dataset.k); return;
+      const cell = e.target.closest('.cell[data-k]'); if (!cell || (ui.swiped && Date.now() - ui.swiped < 400)) return;
+      if (ui.quick) { lastK = null; paint(cell.dataset.k); C.save(); } else openDay(cell.dataset.k); return;
     }
     const f = acts[el.dataset.act] || (root.UI2.acts || {})[el.dataset.act]; if (f) f(el, e);
   });
-  // Marcado rápido deslizando el dedo
-  let painting = false, lastK = null, dirty = false;
+  // Marcado rápido: se marca tocando cada día (sin arrastrar)
+  let lastK = null;
   function paint(k) {
     if (!k || k === lastK || !ui.quick) return; lastK = k;
     const add = $('#qadd') && $('#qadd').checked; ui.add = add;
@@ -391,22 +402,43 @@
       d.t = null; delete d.bt; d.s = d.s || [];
       if (add) { if (!d.s.includes(q)) d.s.push(q); } else d.s = [q];
     }, true);
-    const el = document.querySelector('.cell[data-k="' + k + '"]');   // se actualiza la celda sin sustituirla, para no cortar el gesto
+    const el = document.querySelector('.cell[data-k="' + k + '"]');   // se actualiza la celda al momento
     if (el) { const p = cellParts(k, C.keyOf(new Date())); el.className = p.cls; el.setAttribute('style', p.style); el.innerHTML = p.inner; }
-    dirty = true;
   }
-  // Deslizar a izquierda/derecha sobre el calendario cambia de mes
-  let sw = null;
-  document.addEventListener('touchstart', e => { if (ui.quick || ui.tab !== 'cal' || !e.target.closest('#grid')) { sw = null; return; } const t0 = e.touches[0]; sw = { x: t0.clientX, y: t0.clientY, t: Date.now() }; }, { passive: true });
-  document.addEventListener('touchend', e => {
-    if (!sw) return; const t1 = e.changedTouches[0], dx = t1.clientX - sw.x, dy = t1.clientY - sw.y; const ok = Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - sw.t < 800; sw = null;
-    if (!ok) return; ui.swiped = Date.now(); acts[dx < 0 ? 'next' : 'prev']();
+  // Deslizar a izquierda/derecha sobre el calendario: el mes sigue al dedo y se ve llegar el siguiente, como un scroll
+  let sw = null, sliding = false;
+  const track = () => $('#mtrack');
+  function fitHeight() { const mv = $('#mview'), g = $('#grid'); if (mv && g) mv.style.height = g.parentElement.offsetHeight + 'px'; }
+  root.UI_fit = fitHeight;
+  function setX(px, anim) { const tr = track(); if (!tr) return; tr.style.transition = anim ? 'transform .28s cubic-bezier(.2,.8,.2,1)' : 'none'; tr.style.transform = `translateX(calc(-100% / 3 + ${px}px))`; }
+  // dir: 1 = mes siguiente, -1 = anterior, 0 = volver a su sitio
+  function slide(dir) {
+    const tr = track(); if (!tr || sliding) { if (dir) acts[dir > 0 ? 'next' : 'prev'](); return; }
+    const w = $('#mview').offsetWidth;
+    if (!dir) { setX(0, true); return; }
+    sliding = true; setX(-dir * w, true);
+    const mv = $('#mview'), target = tr.children[dir > 0 ? 2 : 0].firstElementChild; if (mv && target) mv.style.height = target.offsetHeight + 'px';
+    let done = false; const fin = () => { if (done) return; done = true; sliding = false; acts[dir > 0 ? 'next' : 'prev'](); };
+    tr.addEventListener('transitionend', fin, { once: true }); setTimeout(fin, 400);
+  }
+  root.UI_slide = slide;
+  document.addEventListener('touchstart', e => {
+    if (ui.tab !== 'cal' || sliding || !e.target.closest('#mview')) { sw = null; return; }
+    const t0 = e.touches[0]; sw = { x: t0.clientX, y: t0.clientY, t: Date.now(), mode: null, dx: 0 };
   }, { passive: true });
-  const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest('.cell[data-k]'); return c && c.dataset.k; };
-  document.addEventListener('pointerdown', e => { if (ui.quick && e.target.closest('#grid')) { try { e.target.releasePointerCapture(e.pointerId); } catch (x) { } painting = true; lastK = null; paint(cellAt(e.clientX, e.clientY)); } });
-  document.addEventListener('pointermove', e => { if (painting) paint(cellAt(e.clientX, e.clientY)); });
-  const stopPaint = () => { painting = false; if (dirty) { dirty = false; C.save(); } };
-  document.addEventListener('pointerup', stopPaint); document.addEventListener('pointercancel', stopPaint);
+  document.addEventListener('touchmove', e => {
+    if (!sw) return; const t1 = e.touches[0], dx = t1.clientX - sw.x, dy = t1.clientY - sw.y;
+    if (!sw.mode) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; sw.mode = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v'; }
+    if (sw.mode !== 'h') return;
+    sw.dx = dx; setX(dx, false);
+  }, { passive: true });
+  const endSwipe = e => {
+    if (!sw) return; const s0 = sw; sw = null; if (s0.mode !== 'h') return;
+    ui.swiped = Date.now();
+    const w = $('#mview').offsetWidth, v = Math.abs(s0.dx) / Math.max(1, Date.now() - s0.t);
+    if (e.type !== 'touchcancel' && (Math.abs(s0.dx) > w * 0.25 || (v > 0.35 && Math.abs(s0.dx) > 30))) slide(s0.dx < 0 ? 1 : -1); else slide(0);
+  };
+  document.addEventListener('touchend', endSwipe, { passive: true }); document.addEventListener('touchcancel', endSwipe, { passive: true });
   document.addEventListener('input', e => {
     if (e.target.id === 'qadd') ui.add = e.target.checked;
     if (e.target.id === 'ntext') { clearTimeout(ui.nt); const k = e.target.dataset.k, v = e.target.value; ui.nt = setTimeout(() => saveNote(k, v), 500); }
@@ -421,7 +453,7 @@
   let lastToday = C.keyOf(new Date());
   function tick() {
     const today = C.keyOf(new Date());
-    if (today !== lastToday) { lastToday = today; if (ui.tab === 'cal' && !painting) render(); }
+    if (today !== lastToday) { lastToday = today; if (ui.tab === 'cal') render(); }
   }
   setInterval(tick, 60000);
   document.addEventListener('DOMContentLoaded', () => {   // ui2.js se carga después de este archivo

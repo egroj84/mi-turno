@@ -17,7 +17,8 @@ html[data-style=ios] .top{border-bottom:0;margin:0 16px;padding:12px 0 2px}
 html[data-style=ios] .top h1{font-size:34px;font-weight:800;text-transform:none;letter-spacing:.3px}
 html[data-style=ios] .top .icon{border:0;background:transparent;font-size:20px;color:var(--primary)}
 /* El + pasa a la barra de arriba, como en las apps de Apple */
-html[data-style=ios] .fab{top:calc(env(safe-area-inset-top) + 14px);bottom:auto;right:58px;width:36px;height:36px;line-height:34px;font-size:30px;font-weight:300;background:transparent;color:var(--primary);box-shadow:none}
+html[data-style=ios] main .fab{display:none}
+html[data-style=ios] .top .plus{font-size:30px;font-weight:300;line-height:1;width:36px;height:36px;padding:0}
 
 /* Navegación del mes */
 html[data-style=ios] .nav{margin:4px 0 2px}

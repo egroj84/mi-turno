@@ -7,7 +7,7 @@ window.I18N = {
     yearHours:"Jornada anual", vacLeft:"Vacaciones que te quedan", save:"Guardar", cancel:"Cancelar", del:"Borrar", edit:"Editar", add:"Añadir",
     note:"Nota", reminder:"Recordatorio", reminders:"Recordatorios", noReminders:"Sin recordatorios este mes", exportPdf:"Exportar mes en PDF",
     schedName:"Nombre del horario", start:"Entrada", end:"Salida", color:"Color", withGun:"Con arma", teamLead:"Responsable de equipo",
-    quickMark:"Marcado rápido", quickHelp:"Elige un turno y desliza el dedo por los días.", stop:"Terminar",
+    quickMark:"Marcado rápido", quickHelp:"Elige un turno y toca cada día para ponerlo.", stop:"Terminar",
     net:"Líquido estimado", gross:"Devengado", deductions:"Deducciones", breakdown:"Desglose", base:"Salario base", pel:"Peligrosidad", transp:"Plus transporte",
     vest:"Plus vestuario", antig:"Antigüedad", night:"Nocturnidad", weekend:"Fines de semana y festivos", extraHours:"Horas extra", extraPay:"Paga extra",
     ss:"Seguridad Social", irpf:"IRPF", sickLeave:"Bajas", severance:"Finiquito", payslips:"Mis nóminas",
