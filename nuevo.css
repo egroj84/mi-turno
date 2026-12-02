@@ -94,3 +94,13 @@ html[data-style=app] .tabs{background:color-mix(in srgb,var(--card) 88%,transpar
 html[data-style=app] .tabs button{font-size:10px;font-weight:500}
 html[data-style=app] .tabs button.on{color:var(--primary)}
 html[data-style=app] .sheet input,html[data-style=app] .sheet select,html[data-style=app] .sheet textarea{background:var(--card)}
+/* ---- v3.1.1: respiración más marcada (hoy en Mes y Semana, y el turno en marcha) — vale para los dos estilos ---- */
+html[data-style][data-theme]{--halo:rgba(26,115,140,.62);--halo0:rgba(26,115,140,0);--halo-w:8px}
+@media (prefers-color-scheme:dark){ html[data-style][data-theme=auto]{--halo:rgba(110,214,240,.5);--halo0:rgba(110,214,240,0);--halo-w:9px} }
+html[data-style][data-theme=dark]{--halo:rgba(110,214,240,.5);--halo0:rgba(110,214,240,0);--halo-w:9px}
+@keyframes hoy{0%,100%{box-shadow:0 0 0 0 var(--halo0),0 0 0 2px var(--primary);transform:scale(1)}50%{box-shadow:0 0 0 var(--halo-w) var(--halo),0 0 0 2px var(--primary);transform:scale(1.05)}}
+.cell.today{animation-duration:2.4s}
+@keyframes hoyw{0%,100%{box-shadow:inset 0 0 0 2px var(--primary),inset 0 0 0 2px var(--halo0)}50%{box-shadow:inset 0 0 0 3px var(--primary),inset 0 0 0 calc(var(--halo-w) + 5px) var(--halo)}}
+.wrow.today{animation-duration:2.4s}
+@keyframes vivo{0%,100%{box-shadow:0 0 0 0 var(--halo0);transform:scale(1)}50%{box-shadow:0 0 0 7px var(--halo);transform:scale(1.08)}}
+.wchip.live{animation-duration:1.8s}
