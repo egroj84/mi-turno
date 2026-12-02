@@ -21,6 +21,7 @@
   const COLORS = { naranja: '#ffdbb8', amarillo: '#fff1a8', rojo: '#f9cfcf', verde: '#d4f0d8', oliva: '#e8edc2', violeta: '#e3d6fa',   // naranja, oliva y violeta medidos en los PDF del Cuadrante
     gris: '#dfe3e8', cian: '#cfeef4' };
   const COLOR_NAMES = { naranja: 'Jefe de equipo', amarillo: 'IT', rojo: 'HS', verde: 'PR', oliva: 'Vacaciones', violeta: 'Cambio', gris: 'Inspector', cian: 'PNR' };
+  const ROLE_BAND = { je: '#ef9a4a', insp: '#8b95a1' };   // franja fina arriba de la casilla
   const ROLE_COLOR = { je: 'naranja', insp: 'gris' };
 
   const defaults = () => ({
@@ -54,11 +55,11 @@
   function dayCode(k) { const d = state.days[k]; if (!d) return ''; if (d.t && TYPES[d.t]) return TYPES[d.t].code; if (d.c) return d.c; return (d.s || []).map(id => { const sc = state.schedules.find(x => x.id === id); return sc ? (sc.code || schedCode(sc.name)) : ''; }).filter(Boolean).join('/'); }
   function dayRole(k) { const d = state.days[k] || {}; return d.role || state.settings.role || 'vs'; }
   // Color de fondo del día: SOLO V, PR, PNR, HS, IT, jefe de equipo e inspector. Todo lo demás (cambios, fines de semana, festivos…) va sin fondo.
-  function dayColor(k) {
+  function dayColor(k, sinRol) {   // sinRol: la app marca el rol con una franja arriba, no con relleno (el PDF sí rellena)
     const d = state.days[k]; if (!d) return '';
     if (d.col === 'sin') return '';
     if (d.t && TYPES[d.t]) return TYPES[d.t].col;
-    if (d.s && d.s.length) return ROLE_COLOR[dayRole(k)] || '';
+    if (d.s && d.s.length) return sinRol ? '' : ROLE_COLOR[dayRole(k)] || '';
     return '';
   }
   let state = defaults();
@@ -372,7 +373,7 @@
   }
 
   root.Core = {
-    load, save, get, onChange, replaceState, defaults, schedHours, segments, dayCode, schedCode, dayRole, dayColor, TYPES, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
+    load, save, get, onChange, replaceState, defaults, schedHours, segments, dayCode, schedCode, dayRole, dayColor, ROLE_BAND, TYPES, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
     schedComp, fmtNum, pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
     holidays, isHoliday, holidayName, clearHolidayCache, isWeekendOrHoliday,
     pay, antiguedad, schedById, shiftStats, dayInfo, monthStats, yearStats, carryOver, bajaMap, sickPct, payroll, finiquito, expiring, nextShift,

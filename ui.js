@@ -120,6 +120,7 @@
     return null;
   }
   // Texto blanco u oscuro según lo claro que sea el color de fondo
+  const tint = n => `var(--c-${n},${C.COLORS[n]})`;   // relleno de estado (en modo oscuro se atenúa por CSS)
   function inkOn(hex) { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#fff'; const n = parseInt(m[1], 16), r = n >> 16, g = n >> 8 & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 165 ? '#1d1c22' : '#fff'; }
   function cellParts(k, today) {
     const info = C.dayInfo(k), dt = C.parseKey(k), hol = C.isHoliday(k), we = dt.getDay() === 0 || dt.getDay() === 6;
@@ -131,33 +132,34 @@
       inner += `<span class="code sc" style="--c:${bgc};--tc:${inkOn(cs[0])}">${esc(C.dayCode(k))}</span>`;
     }
     const dd = S().days[k] || {};
-    const col = C.dayColor(k);           // mismo color que en el Cuadrante (JE naranja, IT amarillo, HS rojo, PR verde, VAC oliva, cambio violeta, inspector gris, PNR cian)
+    const col = C.dayColor(k, true);     // relleno solo para estados (V, PR, IT, HS, PNR); el rol va en una franja fina arriba
+    const role = info.shifts.length && !info.t ? C.dayRole(k) : '', band = C.ROLE_BAND[role] || '';
     if (note || rem) inner += `<div class="dots">${note ? '<span class="dot"></span>' : ''}${rem ? '<span class="dot r"></span>' : ''}</div>`;
     if (note && note.text.trim()) inner += `<span class="nt">${esc(note.text.trim().split('\n')[0])}</span>`;
-    return { cls: 'cell' + (hol ? ' hol' : '') + (we ? ' we' : '') + (col ? ' tint' : '') + (k === today ? ' today' : ''), inner, style: col ? 'background:' + C.COLORS[col] : '' };
+    return { cls: 'cell' + (hol ? ' hol' : '') + (we ? ' we' : '') + (col ? ' tint' : '') + (band ? ' rb' : '') + (k === today ? ' today' : ''), inner, style: (col ? 'background:' + tint(col) + ';' : '') + (band ? '--band:' + band : '') };
   }
   // Leyenda de colores del mes (solo los que aparecen), como en el PDF del Cuadrante
   function legendHtml(y, m) {
-    const used = new Set(); for (let d = 1; d <= C.dim(y, m); d++) { const c = C.dayColor(C.key(y, m, d)); if (c) used.add(c); }
+    const used = new Set(), roles = new Set(); for (let d = 1; d <= C.dim(y, m); d++) { const k = C.key(y, m, d), c = C.dayColor(k, true); if (c) used.add(c); const di = C.dayInfo(k); if (di.shifts.length && !di.t && C.ROLE_BAND[C.dayRole(k)]) roles.add(C.dayRole(k)); }
     if (!used.size) return '';
-    return '<div class="legend">' + [...used].map(c => `<span><i style="background:${C.COLORS[c]}"></i>${C.COLOR_NAMES[c]}</span>`).join('') + '</div>';
+    return '<div class="legend">' + [...roles].map(r => `<span><i class="band" style="--band:${C.ROLE_BAND[r]}"></i>${r === 'je' ? 'Jefe de equipo' : 'Inspector'}</span>`).join('') + [...used].map(c => `<span><i style="background:${tint(c)}"></i>${C.COLOR_NAMES[c]}</span>`).join('') + '</div>';
   }
   // Tarjeta «Hoy»: el turno de hoy (o el siguiente) en grande y cómo vas en el mes actual
   function todayCard() {
     const now = new Date(), k = C.keyOf(now), info = C.dayInfo(k), nx = C.nextShift(now);
     const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 1440 ? Math.floor(m / 1440) + ' d ' + Math.floor(m % 1440 / 60) + ' h' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
-    let big = '', sub = '', col = C.dayColor(k);
+    let big = '', sub = '', col = C.dayColor(k, true);
     if (nx && nx.key === k) {
       big = C.dayCode(k) || nx.sc.code; sub = C.schedHours(nx.sc) + ' · ' + (nx.running ? 'quedan ' + dur(nx.end - now) : 'empieza en ' + dur(nx.start - now));
     } else if (nx && nx.running) {   // turno de noche de ayer aún en curso
-      big = C.dayCode(nx.key) || nx.sc.code; sub = C.schedHours(nx.sc) + ' · quedan ' + dur(nx.end - now); col = C.dayColor(nx.key);
+      big = C.dayCode(nx.key) || nx.sc.code; sub = C.schedHours(nx.sc) + ' · quedan ' + dur(nx.end - now); col = C.dayColor(nx.key, true);
     } else {
       const hecho = !info.t && C.dayCode(k);   // hoy hubo turno y ya terminó
       big = info.t ? C.TYPES[info.t].code : (hecho || '—'); sub = info.t ? C.TYPES[info.t].name : (hecho ? 'Turno terminado' : 'Sin turno');
       if (nx) { const d = C.parseKey(nx.key), man = C.keyOf(C.addDays(now, 1)) === nx.key; sub += ' · próximo: <b>' + esc(C.dayCode(nx.key) || nx.sc.code) + '</b> ' + (man ? 'mañana' : d.getDate() + ' ' + monthName(d.getMonth())) + ' a las ' + nx.sc.start; }
     }
     // (el resumen del mes ya aparece debajo del calendario)
-    const bg = col ? 'background:' + C.COLORS[col] + ';color:#17324d' : '';
+    const bg = col ? 'background:' + tint(col) + ';color:#17324d' : '';
     return `<div class="hoy" data-act="openday" data-k="${k}">
       <div class="hoy-code" style="${bg}">${esc(big)}</div>
       <div class="hoy-txt"><div class="hoy-t">HOY · ${now.getDate()} ${monthName(now.getMonth())}</div><div class="hoy-s">${sub}</div>
@@ -184,7 +186,7 @@
       big.forEach(s => h += tile(s.id, s.code, C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
       h += tile('L', 'L', 'Libre', 'var(--card)', 'var(--ink)', 'lib');
       S().schedules.filter(s => !big.includes(s)).forEach(s => h += tile(s.id, s.code || '?', C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
-      Object.entries(C.TYPES).filter(([id]) => id !== 'L').forEach(([id, ty]) => h += tile(id, ty.code, ty.name, ty.col ? C.COLORS[ty.col] : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
+      Object.entries(C.TYPES).filter(([id]) => id !== 'L').forEach(([id, ty]) => h += tile(id, ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
       h += `<button class="qt del ${ui.quick === 'X' ? 'on' : ''}" data-act="qsel" data-id="X"><b>⌫</b><span>${t('clear')}</span></button></div></div>`;
     }
     // Días de la semana fijos; debajo, una «tira» con el mes anterior, el actual y el siguiente para deslizar como un scroll
@@ -227,24 +229,29 @@
   const DOWL = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   function mondayOf(dt) { const r = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()); r.setDate(r.getDate() - C.dowMon(r)); return r; }
   function dayChips(k, info) {
-    if (info.t) { const ty = C.TYPES[info.t], c = ty && ty.col ? C.COLORS[ty.col] : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty ? ty.code : info.t)}</span>`; }
-    return info.shifts.map(x => `<span class="wchip" style="--c:${x.sc.color};--tc:${inkOn(x.sc.color)}">${esc(x.sc.code || '?')}</span>`).join('');
+    if (info.t) { const ty = C.TYPES[info.t], c = ty && ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty ? ty.code : info.t)}</span>`; }
+    return info.shifts.map(x => `<span class="wchip ${liveF && liveF(k, x.sc) ? 'live' : ''}" style="--c:${x.sc.color};--tc:${inkOn(x.sc.color)}">${esc(x.sc.code || '?')}</span>`).join('');
   }
+  let liveF = null;
   function weekView(today) {
     const w0 = ui.wk ? new Date(ui.wk) : mondayOf(new Date()), w6 = C.addDays(w0, 6);
     const lbl = w0.getMonth() === w6.getMonth() ? `${w0.getDate()}–${w6.getDate()} ${monthName(w0.getMonth())} ${w6.getFullYear()}` : `${w0.getDate()} ${monthName(w0.getMonth()).slice(0, 3)} – ${w6.getDate()} ${monthName(w6.getMonth()).slice(0, 3)} ${w6.getFullYear()}`;
     let h = `<div class="nav"><button data-act="prevA">‹</button><div class="t" data-act="today">${lbl}</div><button data-act="nextA">›</button></div><div class="wview swipeable">`;
     let tot = 0, night = 0;
+    // ¿Qué turno está en marcha ahora mismo? (una noche empezada ayer también cuenta)
+    const now = new Date(), live = (k, sc) => { const d0 = C.parseKey(k), m = (now - new Date(d0.getFullYear(), d0.getMonth(), d0.getDate())) / 60000; return C.segments(sc).some(([a, b]) => m >= a && m < b); };
+    liveF = live;
     for (let i = 0; i < 7; i++) {
-      const dt = C.addDays(w0, i), k = C.keyOf(dt), info = C.dayInfo(k), col = C.dayColor(k), note = S().notes[k];
+      const dt = C.addDays(w0, i), k = C.keyOf(dt), info = C.dayInfo(k), col = C.dayColor(k, true), note = S().notes[k];
       const hol = C.isHoliday(k), we = dt.getDay() === 0 || dt.getDay() === 6, hrs = info.worked + info.credit; tot += hrs; night += info.night;
       const role = info.shifts.length ? C.dayRole(k) : '';
       const desc = info.t ? (C.TYPES[info.t] ? C.TYPES[info.t].name : '') : info.shifts.map(x => `${esc(x.sc.name)} · ${C.schedHours(x.sc)}`).join('<br>');
-      h += `<div class="wrow ${k === today ? 'today' : ''}" data-act="openday" data-k="${k}" style="${col ? 'background:' + C.COLORS[col] + ';color:#1d1c22' : ''}">
+      h += `<div class="wrow ${k === today ? 'today' : ''} ${C.ROLE_BAND[role] ? 'rb' : ''}" data-act="openday" data-k="${k}" style="${col ? 'background:' + tint(col) + ';color:#1d1c22;' : ''}${C.ROLE_BAND[role] ? '--band:' + C.ROLE_BAND[role] : ''}">
         <div class="wd ${hol || we ? 'red' : ''}"><span>${DOWL[dt.getDay()]}</span><b>${dt.getDate()}</b></div>
         <div class="wmain">${dayChips(k, info) || '<span class="muted small">Sin turno</span>'}<div class="wdesc">${desc}${role === 'je' ? ' · Jefe de equipo' : role === 'insp' ? ' · Inspector' : ''}${hol ? `<div class="wnote" style="color:var(--holiday)">${esc(C.holidayName(k) || 'Festivo')}</div>` : ''}${note && note.text.trim() ? `<div class="wnote">${esc(note.text.trim().split('\n')[0])}</div>` : ''}</div></div>
         <div class="wh">${hrs ? C.fmtH(hrs) : ''}</div></div>`;
     }
+    liveF = null;
     h += `</div><div class="card sum"><div class="sum3"><div><b>${C.fmtH(tot)}</b><span>Horas de la semana</span></div><div><b>${C.fmtH(night)}</b><span>Nocturnas</span></div></div></div>`;
     return h + `<p class="small muted" style="text-align:center">${t('disclaimer')}</p>`;
   }
@@ -256,12 +263,12 @@
       h += `<div class="ymon" data-act="ymon" data-id="${m}"><div class="ymt"><b>${monthName(m).slice(0, 3)}</b><span>${ms.total ? C.fmtH(ms.total) : ''}</span></div><div class="ygrid">`;
       for (let i = 0; i < C.dowMon(f); i++) h += '<i class="e"></i>';
       for (let d = 1; d <= C.dim(y, m); d++) {
-        const k = C.key(y, m, d), info = C.dayInfo(k), col = C.dayColor(k);
+        const k = C.key(y, m, d), info = C.dayInfo(k), col = C.dayColor(k, true), rl = info.shifts.length && !info.t ? C.ROLE_BAND[C.dayRole(k)] : '';
         let bg = '', txt = '';
-        if (info.t && info.t !== 'L') { bg = col ? C.COLORS[col] : 'var(--line)'; }
+        if (info.t && info.t !== 'L') { bg = col ? tint(col) : 'var(--line)'; }
         else if (info.shifts.length) { bg = info.shifts[0].sc.color; }
         const dt = C.parseKey(k), red = C.isHoliday(k) || dt.getDay() === 0 || dt.getDay() === 6;
-        h += `<i class="${k === today ? 'td' : ''} ${bg ? '' : red ? 'r' : ''}" style="${bg ? 'background:' + bg : ''}${col && info.shifts.length ? ';box-shadow:inset 0 0 0 1.5px ' + C.COLORS[col] : ''}">${bg ? '' : d}</i>`;
+        h += `<i class="${k === today ? 'td' : ''} ${bg ? '' : red ? 'r' : ''}" style="${bg ? 'background:' + bg : ''}${rl ? ';box-shadow:inset 0 2px 0 0 ' + rl : ''}">${bg ? '' : d}</i>`;
       }
       h += '</div></div>';
     }
@@ -292,14 +299,14 @@
     big.forEach(s => h += dt('dtoggle', s.id, ids.includes(s.id), s.code, C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
     h += dt('dtype', 'L', day.t === 'L', 'L', 'Libre', 'var(--card)', 'var(--ink)', 'lib');
     S().schedules.filter(s => !big.includes(s)).forEach(s => h += dt('dtoggle', s.id, ids.includes(s.id), s.code || '?', C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
-    Object.entries(C.TYPES).filter(([c]) => c !== 'L').forEach(([c, ty]) => h += dt('dtype', c, day.t === c, ty.code, ty.name, ty.col ? C.COLORS[ty.col] : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
+    Object.entries(C.TYPES).filter(([c]) => c !== 'L').forEach(([c, ty]) => h += dt('dtype', c, day.t === c, ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
     h += `<button class="qt del" data-act="dclear" data-k="${k}"><b>⌫</b><span>${t('clear')}</span></button></div>`;
     h += `<label class="chk small" style="margin:-4px 0 8px;font-size:13px"><input type="checkbox" data-act="dadd" ${ui.add ? 'checked' : ''}> 2 turnos/día (tocar suma un segundo turno)</label>`;
     if (ids.length) h += `<div class="small muted" style="margin:0 0 8px">${ids.map(id => { const sc = S().schedules.find(x => x.id === id); return sc ? `<b>${esc(sc.code)}</b> ${esc(sc.name)} · ${C.schedHours(sc)}` : ''; }).join('<br>')}</div>`;
     if (day.t === 'B') h += `<div class="seg"><button class="${(day.bt || 'enf') === 'enf' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="enf">Enfermedad</button><button class="${day.bt === 'acc' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="acc">Accidente laboral</button></div><div class="small muted">Se cobra según el art. 51 del convenio (orientativo).</div>`;
     if (info.shifts.length) {
       const role = C.dayRole(k);
-      h += `<label>Ese día haces de</label><div class="seg">${[['vs', 'Vigilante', ''], ['je', 'Jefe de equipo', 'naranja'], ['insp', 'Inspector', 'gris']].map(([r, n, c]) => `<button class="${role === r ? 'on' : ''}" data-act="drole" data-k="${k}" data-id="${r}">${c ? `<i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${C.COLORS[c]};border:1px solid var(--line);margin-right:4px"></i>` : ''}${n}</button>`).join('')}</div>`;
+      h += `<label>Ese día haces de</label><div class="seg">${[['vs', 'Vigilante', ''], ['je', 'Jefe de equipo', 'naranja'], ['insp', 'Inspector', 'gris']].map(([r, n, c]) => `<button class="${role === r ? 'on' : ''}" data-act="drole" data-k="${k}" data-id="${r}">${c ? `<i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${C.ROLE_BAND[r]};margin-right:4px"></i>` : ''}${n}</button>`).join('')}</div>`;
     }
     if (info.shifts.length || info.credit) h += `<div class="card small"><div class="kv"><span>${t('hoursWorked')}</span><b>${C.fmtH(info.worked + info.credit)}</b></div><div class="kv"><span>${t('hoursNight')}</span><b>${C.fmtH(info.night)}</b></div><div class="kv"><span>${t('hoursWeekend')}</span><b>${C.fmtH(info.wk)}</b></div>${info.lead ? `<div class="kv"><span>Horas de jefe de equipo</span><b>${C.fmtH(info.lead)}</b></div>` : ''}</div>`;
     h += `<label>Anotación del día</label><textarea id="ntext" data-k="${k}" placeholder="Escribe aquí (puesto, compañero, incidencias, cambio de turno…). Se guarda sola.">${esc(note.text)}</textarea><div id="nphotos">${await photosHtml(note.files, true)}</div>

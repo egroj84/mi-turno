@@ -240,3 +240,18 @@ body.editing main{padding-bottom:200px}
 .qt{width:64px;height:64px;border-radius:16px}
 .qt.on{outline-offset:3px}
 body.editing main{padding-bottom:230px}
+/* ---- v3.0.3: en la vista Semana también «respira» el día de hoy y el turno en marcha ---- */
+.wrow.today{position:relative;box-shadow:none;animation:hoyw 3s ease-in-out infinite}
+@keyframes hoyw{0%,100%{box-shadow:inset 0 0 0 2px var(--primary),inset 0 0 0 2px var(--halo0)}50%{box-shadow:inset 0 0 0 2px var(--primary),inset 0 0 0 var(--halo-w) var(--halo)}}
+.wchip.live{animation:vivo 2s ease-in-out infinite}
+@keyframes vivo{0%,100%{box-shadow:0 0 0 0 var(--halo0)}50%{box-shadow:0 0 0 5px var(--halo)}}
+@media (prefers-reduced-motion:reduce){.wrow.today{animation:none;box-shadow:inset 0 0 0 2px var(--primary)}.wchip.live{animation:none}}
+/* ---- v3.1: rol (jefe de equipo / inspector) como franja fina arriba de la casilla ---- */
+.cell.rb{position:relative;overflow:hidden}
+.cell.rb::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--band)}
+.wrow.rb{position:relative}
+.wrow.rb::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--band)}
+.legend i.band{background:linear-gradient(var(--band) 0 4px,var(--card) 4px);box-shadow:inset 0 0 0 1px var(--line)}
+/* ---- v3.1: en modo oscuro, los rellenos de estado con menos brillo (mismo tono) ---- */
+@media (prefers-color-scheme:dark){ html[data-theme=auto]{--c-naranja:#ccaf93;--c-amarillo:#ccc186;--c-rojo:#c7a6a6;--c-verde:#aac0ad;--c-oliva:#babe9b;--c-violeta:#b6abc8;--c-gris:#b2b6ba;--c-cian:#a6bec3} }
+html[data-theme=dark]{--c-naranja:#ccaf93;--c-amarillo:#ccc186;--c-rojo:#c7a6a6;--c-verde:#aac0ad;--c-oliva:#babe9b;--c-violeta:#b6abc8;--c-gris:#b2b6ba;--c-cian:#a6bec3}
