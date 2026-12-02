@@ -167,10 +167,19 @@
       let bin = ''; const u8 = out.bytes; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
       A.openFile(out.name, 'application/pdf', btoa(bin)); return;
     }
-    try {
-      const file = new File([blob], out.name, { type: 'application/pdf' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: out.name }); return; }
-    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const file = new File([blob], out.name, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: out.name }); return; }
+      catch (e) {
+        if (e && e.name === 'AbortError') return;
+        // El iPhone solo deja compartir justo después de un toque: si el PDF tardó, se ofrece un botón para compartirlo
+        const U = root.UI;
+        U.modal(`<div class="row sp"><h2>PDF listo</h2><button class="icon" data-act="close">×</button></div><p class="small muted">${U.esc(out.name)}</p><button class="btn block" id="sharepdf">Compartir / guardar PDF</button>`, sh => {
+          sh.querySelector('#sharepdf').onclick = () => navigator.share({ files: [file], title: out.name }).then(() => U.closeModal()).catch(() => { });
+        });
+        return;
+      }
+    }
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = out.name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);

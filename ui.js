@@ -187,10 +187,10 @@
     h += legendHtml(y, m);
     // Un solo resumen del mes: tres cifras; al tocarlo se despliega el detalle
     const ca = C.carryOver(y, m)[m], pct = Math.min(100, Math.floor(ys.total / ys.annual * 1000) / 10), open = !!ui.sumOpen;
-    h += `<div class="card sum" data-act="sumtoggle">
-      <div class="sum3"><div><b>${C.fmtH(ms.total)}</b><span>Horas</span></div><div><b>${C.fmtH(ms.target)}</b><span>Cómputo</span></div><div><b style="color:${ca.acc < 0 ? 'var(--bad)' : 'var(--ok)'}">${(ca.acc >= 0 ? '+' : '') + C.fmtH(ca.acc)}</b><span>Arrastre</span></div></div>
-      <div class="sum-more">${open ? '▲ Menos' : '▼ Más detalle'}</div>
-      ${open ? `<div class="sum-det" onclick="event.stopPropagation()">
+    h += `<div class="card sum">
+      <div data-act="sumtoggle" style="cursor:pointer"><div class="sum3"><div><b>${C.fmtH(ms.total)}</b><span>Horas</span></div><div><b>${C.fmtH(ms.target)}</b><span>Cómputo</span></div><div><b style="color:${ca.acc < 0 ? 'var(--bad)' : 'var(--ok)'}">${(ca.acc >= 0 ? '+' : '') + C.fmtH(ca.acc)}</b><span>Arrastre</span></div></div>
+      <div class="sum-more">${open ? '▲ Menos' : '▼ Más detalle'}</div></div>
+      ${open ? `<div class="sum-det">
         <div class="kv"><span>Diferencia de ${monthName(m)}</span><b style="color:${ca.dif < 0 ? 'var(--bad)' : 'var(--ok)'}">${ca.has ? (ca.dif >= 0 ? '+' : '') + C.fmtH(ca.dif) : '—'}</b></div>
         <div class="kv"><span>${t('hoursNight')}</span><b>${C.fmtH(ms.night)}</b></div>
         <div class="kv"><span>${t('hoursWeekend')}</span><b>${C.fmtH(ms.wk)}</b></div>

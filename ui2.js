@@ -78,6 +78,12 @@
   function convResults() {
     const box = $('#convres'); if (!box) return;
     const q = norm(ui.sub.q || '').trim(), A = root.CONVENIO; let n = 0, h = '';
+    if (!Array.isArray(A)) {   // si el texto del convenio no llegó a cargarse, se vuelve a pedir
+      box.innerHTML = '<p class="small muted">Cargando el texto del convenio…</p>';
+      const sc = document.createElement('script'); sc.src = 'convenio.js?r=' + Date.now();
+      sc.onload = convResults; sc.onerror = () => { box.innerHTML = '<p class="small">No se pudo cargar el texto del convenio. Cierra la app y vuelve a abrirla con conexión.</p>'; };
+      document.head.appendChild(sc); return;
+    }
     A.forEach((a, i) => {
       if (q) { const hay = norm(a.n + ' ' + a.t + ' ' + a.x); if (!hay.includes(q)) return; }
       n++;
@@ -95,6 +101,8 @@
     if (q) { try { const re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi'); x = x.replace(re, '<mark>$1</mark>'); } catch (e) { } }
     b.innerHTML = x;
   }
+  // En algunos iPhone el evento «toggle» no llega: al tocar el título del artículo se rellena igualmente
+  document.addEventListener('click', e => { const sm = e.target.closest && e.target.closest('#convres summary'); if (sm) setTimeout(() => { const d = sm.parentElement; if (d.open) fillArt(d); }, 0); });
   document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('#convres details') && e.target.open) fillArt(e.target); }, true);
   document.addEventListener('input', e => { if (e.target.id === 'csearch') { ui.sub.q = e.target.value; convResults(); } });
   document.addEventListener('change', e => { if (e.target.id === 'cyear') { ui.cy = +e.target.value; U.render(); } });
