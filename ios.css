@@ -91,7 +91,7 @@ html[data-style=ios] .chip.on .muted{color:rgba(255,255,255,.8)}
 html[data-style=ios] .cell.today{box-shadow:0 0 0 2px var(--primary)}
 html[data-style=ios] .card input,html[data-style=ios] .card select,html[data-style=ios] .card textarea{background:rgba(120,120,128,.1)}
 /* Barra de fichas para poner turnos: fondo opaco (antes se transparentaba el resumen) */
-html[data-style=ios] .quick.qbar{background:var(--card);padding:10px 0 calc(10px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.16)}
+html[data-style=ios] .quick.qbar{background:var(--card);padding:14px 0;border-radius:24px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
 @supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
   html[data-style=ios] .quick.qbar{background:color-mix(in srgb,var(--card) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 }
