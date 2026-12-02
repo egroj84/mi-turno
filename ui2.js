@@ -204,6 +204,7 @@
       <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-7296">Cotización a la Seguridad Social 2026 (BOE-A-2026-7296)</a><br>
       <a class="link" href="https://sede.agenciatributaria.gob.es">Agencia Tributaria (IRPF)</a><p class="muted">Mi Turno es una app independiente. No representa ni está vinculada a ningún organismo público, sindicato ni asociación empresarial. ${t('disclaimer')}</p></div>`;
     h += `<div class="card"><button class="btn bad block" data-act="wipe">Borrar todos mis datos</button></div>`;
+    h += `<p class="small muted" style="text-align:center;margin:14px 0 4px">Mi Turno · versión ${root.APP_VERSION || ''}</p>`;
     return h;
   }
   document.addEventListener('change', e => {

@@ -203,6 +203,7 @@
     const pv = new Date(y, m - 1, 1), nxm = new Date(y, m + 1, 1);
     h += `<div class="mview" id="mview"><div class="mtrack" id="mtrack">${pane(pv.getFullYear(), pv.getMonth())}${pane(y, m, true)}${pane(nxm.getFullYear(), nxm.getMonth())}</div></div>`;
     h += legendHtml(y, m);
+    if (ui.quick) return h;   // poniendo turnos: solo el calendario y la barra de fichas
     // Un solo resumen del mes: tres cifras; al tocarlo se despliega el detalle
     const ca = C.carryOver(y, m)[m], pct = Math.min(100, Math.floor(ys.total / ys.annual * 1000) / 10), open = !!ui.sumOpen;
     h += `<div class="card sum">
