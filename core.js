@@ -22,7 +22,7 @@
   const COLORS = { naranja: '#ffdbb8', amarillo: '#fff1a8', rojo: '#f9cfcf', verde: '#d4f0d8', oliva: '#e8edc2', violeta: '#e3d6fa',   // naranja, oliva y violeta medidos en los PDF del Cuadrante
     gris: '#dfe3e8', cian: '#cfeef4' };
   const COLOR_NAMES = { naranja: 'Jefe de equipo', amarillo: 'IT', rojo: 'HS', verde: 'PR', oliva: 'Vacaciones', violeta: 'Cambio', gris: 'Inspector', cian: 'PNR' };
-  const ROLE_BAND = { je: '#ef9a4a', insp: '#8b95a1' };   // franja fina arriba de la casilla
+  const ROLE_BAND = { je: '#f07f1f', insp: '#8b95a1' };   // franja fina arriba de la casilla
   const ROLE_COLOR = { je: 'naranja', insp: 'gris' };
 
   const defaults = () => ({

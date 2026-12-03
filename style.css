@@ -271,3 +271,5 @@ html[data-fill=soft] .cell.sf{background:color-mix(in srgb,var(--sc) 24%,var(--c
 html[data-fill=soft] .cell.sf .code{color:color-mix(in srgb,var(--sc) 75%,var(--ink))}
 html[data-fill] .cell.sf.rb::before{height:5px}
 html[data-fill=full] .cell.sf.today{outline:2px solid var(--card);outline-offset:-5px}
+/* ---- v3.3.2: franja de jefe de equipo visible sobre cualquier color (más gruesa, más intensa y con un filo claro debajo) ---- */
+html[data-fill] .cell.rb::before,.cell.rb::before{height:6px;box-shadow:0 2px 0 0 var(--card)}
