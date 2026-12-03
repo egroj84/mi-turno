@@ -100,6 +100,9 @@
     document.documentElement.setAttribute('data-theme', S().settings.theme || 'auto');
     document.documentElement.setAttribute('data-style', S().settings.style || 'app');
     document.documentElement.setAttribute('data-fill', 'full');   // días con turno rellenos del color del turno (opción A)
+    // Especial de Navidad: solo del 1 de diciembre al 6 de enero; después la app vuelve sola a la normalidad
+    const nw = new Date(), xm = S().settings.xmas !== false && ((nw.getMonth() === 11) || (nw.getMonth() === 0 && nw.getDate() <= 6));
+    document.documentElement.toggleAttribute('data-xmas', xm); xmasDeco(xm);
     const fn = { cal: renderCal, pay: root.UI2.renderPay, conv: root.UI2.renderConv, folder: root.UI2.renderFolder, set: root.UI2.renderSettings }[ui.tab];
     v.innerHTML = await fn();
     if (ui.tab === 'folder' || ui.tab === 'cal') hydratePhotos();
@@ -148,6 +151,23 @@
     return '<div class="legend">' + [...roles].map(r => `<span><i class="band" style="--band:${C.ROLE_BAND[r]}"></i>${r === 'je' ? 'Jefe de equipo' : 'Inspector'}</span>`).join('') + [...used].map(c => `<span><i style="background:${tint(c)}"></i>${C.COLOR_NAMES[c]}</span>`).join('') + '</div>';
   }
   // Tarjeta «Hoy»: el turno de hoy (o el siguiente) en grande y cómo vas en el mes actual
+
+  // Nieve suave y guirnalda de luces (adornos de Navidad). No se pueden tocar ni tapan nada.
+  function xmasDeco(on) {
+    let sn = document.getElementById('snow');
+    if (!on) { if (sn) sn.remove(); return; }
+    if (sn) return;
+    sn = document.createElement('div'); sn.id = 'snow'; sn.setAttribute('aria-hidden', 'true');
+    let h = '';
+    for (let i = 0; i < 22; i++) { const x = (i * 4.6 + (i % 3) * 7) % 100, d = 9 + (i % 5) * 2.3, del = -(i * 1.7) % d, sz = 3 + (i % 4); h += `<i style="left:${x}%;width:${sz}px;height:${sz}px;animation-duration:${d}s,${3 + (i % 3)}s;animation-delay:${del}s,${-i * .4}s"></i>`; }
+    sn.innerHTML = h; document.body.appendChild(sn);
+  }
+  // Mensaje del día en fechas señaladas
+  function xmasMsg(k) {
+    if (!document.documentElement.hasAttribute('data-xmas')) return '';
+    const md = k.slice(5);
+    return { '12-24': '🎄 ¡Feliz Nochebuena!', '12-25': '🎄 ¡Feliz Navidad!', '12-31': '✨ ¡Feliz Nochevieja!', '01-01': '✨ ¡Feliz Año Nuevo!', '01-05': '👑 Noche de Reyes', '01-06': '👑 ¡Feliz día de Reyes!' }[md] || '';
+  }
   function todayCard() {
     const now = new Date(), k = C.keyOf(now), info = C.dayInfo(k), nx = C.nextShift(now);
     const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 1440 ? Math.floor(m / 1440) + ' d ' + Math.floor(m % 1440 / 60) + ' h' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
@@ -165,7 +185,7 @@
     const bg = col ? 'background:' + tint(col) + ';color:#17324d' : '';
     return `<div class="hoy" data-act="openday" data-k="${k}">
       <div class="hoy-code" style="${bg}">${esc(big)}</div>
-      <div class="hoy-txt"><div class="hoy-t">HOY · ${now.getDate()} ${monthName(now.getMonth())}</div><div class="hoy-s">${sub}</div>
+      <div class="hoy-txt"><div class="hoy-t">HOY · ${now.getDate()} ${monthName(now.getMonth())}</div><div class="hoy-s">${sub}</div>${xmasMsg(k) ? `<div class="hoy-x">${xmasMsg(k)}</div>` : ''}
 </div></div>`;
   }
   function renderCal() {

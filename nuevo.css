@@ -104,3 +104,6 @@ html[data-style][data-theme=dark]{--halo:rgba(110,214,240,.5);--halo0:rgba(110,2
 .wrow.today{animation-duration:2.4s}
 @keyframes vivo{0%,100%{box-shadow:0 0 0 0 var(--halo0);transform:scale(1)}50%{box-shadow:0 0 0 7px var(--halo);transform:scale(1.08)}}
 .wchip.live{animation-duration:1.8s}
+/* ---- v3.3.3: aire entre la franja de jefe de equipo y el número (en todas las casillas, para que las filas sigan alineadas) ---- */
+html[data-style] .cell{padding-top:11px;min-height:62px}
+html[data-style=app] .cell{padding-top:12px;min-height:70px}
