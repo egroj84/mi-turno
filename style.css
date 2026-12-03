@@ -255,3 +255,19 @@ body.editing main{padding-bottom:230px}
 /* ---- v3.1: en modo oscuro, los rellenos de estado con menos brillo (mismo tono) ---- */
 @media (prefers-color-scheme:dark){ html[data-theme=auto]{--c-naranja:#ccaf93;--c-amarillo:#ccc186;--c-rojo:#c7a6a6;--c-verde:#aac0ad;--c-oliva:#babe9b;--c-violeta:#b6abc8;--c-gris:#b2b6ba;--c-cian:#a6bec3} }
 html[data-theme=dark]{--c-naranja:#ccaf93;--c-amarillo:#ccc186;--c-rojo:#c7a6a6;--c-verde:#aac0ad;--c-oliva:#babe9b;--c-violeta:#b6abc8;--c-gris:#b2b6ba;--c-cian:#a6bec3}
+/* Turnos y estados en una sola lista; colores para elegir */
+.slist+.slist{border-top:1px solid var(--line);margin-top:0;border-top-left-radius:0;border-top-right-radius:0}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.sw{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:16px;padding:0}
+.sw.on{outline:3px solid var(--primary);outline-offset:2px}
+/* ---- v3.3: días con turno rellenos del color del turno (sin rayitas). data-fill = full | soft ---- */
+html[data-fill] .cell.sf .bars{display:none}
+html[data-fill] .cell.sf .code.sc{background:transparent;color:inherit;padding:0;width:auto}
+html[data-fill=full] .cell.sf{background:var(--sc);color:var(--sctx);border-color:transparent}
+html[data-fill=full] .cell.sf .n,html[data-fill=full] .cell.sf .code{color:var(--sctx)}
+html[data-fill=full] .cell.sf.we .n,html[data-fill=full] .cell.sf.hol .n{color:var(--sctx);text-decoration:underline;text-underline-offset:3px}
+html[data-fill=full] .cell.sf .nt{color:var(--sctx);opacity:.85}
+html[data-fill=soft] .cell.sf{background:color-mix(in srgb,var(--sc) 24%,var(--card));border-color:color-mix(in srgb,var(--sc) 35%,var(--card))}
+html[data-fill=soft] .cell.sf .code{color:color-mix(in srgb,var(--sc) 75%,var(--ink))}
+html[data-fill] .cell.sf.rb::before{height:5px}
+html[data-fill=full] .cell.sf.today{outline:2px solid var(--card);outline-offset:-5px}

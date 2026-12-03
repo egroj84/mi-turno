@@ -99,6 +99,7 @@
     const v = $('#view'), st = v.scrollTop;
     document.documentElement.setAttribute('data-theme', S().settings.theme || 'auto');
     document.documentElement.setAttribute('data-style', S().settings.style || 'app');
+    document.documentElement.setAttribute('data-fill', 'full');   // días con turno rellenos del color del turno (opción A)
     const fn = { cal: renderCal, pay: root.UI2.renderPay, conv: root.UI2.renderConv, folder: root.UI2.renderFolder, set: root.UI2.renderSettings }[ui.tab];
     v.innerHTML = await fn();
     if (ui.tab === 'folder' || ui.tab === 'cal') hydratePhotos();
@@ -136,7 +137,9 @@
     const role = info.shifts.length && !info.t ? C.dayRole(k) : '', band = C.ROLE_BAND[role] || '';
     if (note || rem) inner += `<div class="dots">${note ? '<span class="dot"></span>' : ''}${rem ? '<span class="dot r"></span>' : ''}</div>`;
     if (note && note.text.trim()) inner += `<span class="nt">${esc(note.text.trim().split('\n')[0])}</span>`;
-    return { cls: 'cell' + (hol ? ' hol' : '') + (we ? ' we' : '') + (col ? ' tint' : '') + (band ? ' rb' : '') + (k === today ? ' today' : ''), inner, style: (col ? 'background:' + tint(col) + ';' : '') + (band ? '--band:' + band : '') };
+    // Relleno con el color del turno (en vez de las rayitas): --sc color, --sctx texto legible encima
+    const sf = !col && info.shifts.length && !info.t ? info.shifts[0].sc.color : '';
+    return { cls: 'cell' + (hol ? ' hol' : '') + (we ? ' we' : '') + (col ? ' tint' : '') + (band ? ' rb' : '') + (sf ? ' sf' : '') + (k === today ? ' today' : ''), inner, style: (col ? 'background:' + tint(col) + ';' : '') + (band ? '--band:' + band + ';' : '') + (sf ? `--sc:${sf};--sctx:${inkOn(sf)}` : '') };
   }
   // Leyenda de colores del mes (solo los que aparecen), como en el PDF del Cuadrante
   function legendHtml(y, m) {
@@ -186,7 +189,7 @@
       big.forEach(s => h += tile(s.id, s.code, C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
       h += tile('L', 'L', 'Libre', 'var(--card)', 'var(--ink)', 'lib');
       S().schedules.filter(s => !big.includes(s)).forEach(s => h += tile(s.id, s.code || '?', C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
-      Object.entries(C.TYPES).filter(([id]) => id !== 'L').forEach(([id, ty]) => h += tile(id, ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
+      C.stateList().filter(([id]) => id !== 'L').forEach(([id, ty]) => h += tile(id, ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
       h += `<button class="qt del ${ui.quick === 'X' ? 'on' : ''}" data-act="qsel" data-id="X"><b>⌫</b><span>${t('clear')}</span></button></div></div>`;
     }
     // Días de la semana fijos; debajo, una «tira» con el mes anterior, el actual y el siguiente para deslizar como un scroll
@@ -218,7 +221,6 @@
         <div class="kv"><span>${t('hoursExtra')}</span><b>${C.fmtH(ms.extra)}</b></div>
         <div class="kv"><span>${t('yearHours')} ${y}</span><b>${C.fmtH(ys.total)} / ${ys.annual} h (${String(pct).replace(".", ",")} %)</b></div>
         <div class="kv"><span>${t('vacLeft')}</span><b>${ys.vacLeft} / 31</b></div>
-        <div class="row" style="margin-top:10px"><button class="btn soft block" data-act="carry">Arrastre del año</button><button class="btn soft block" data-act="pdfmonth">Exportar PDF</button></div>
       </div>` : ''}</div>`;
     h += `<p class="small muted" style="text-align:center">${t('disclaimer')}</p>`;
 
@@ -279,7 +281,6 @@
   function openFab() {
     modal(`<div class="row sp"><h2>¿Qué quieres hacer?</h2><button class="icon" data-act="close">×</button></div>
       <div class="fabmenu">
-        <button data-act="quickstart"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Marcado rápido</button>
         <button data-act="importpdf"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>Importar PDF</button>
         <button data-act="pdfmonth"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>Exportar PDF</button>
       </div>`);
@@ -299,7 +300,7 @@
     big.forEach(s => h += dt('dtoggle', s.id, ids.includes(s.id), s.code, C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
     h += dt('dtype', 'L', day.t === 'L', 'L', 'Libre', 'var(--card)', 'var(--ink)', 'lib');
     S().schedules.filter(s => !big.includes(s)).forEach(s => h += dt('dtoggle', s.id, ids.includes(s.id), s.code || '?', C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
-    Object.entries(C.TYPES).filter(([c]) => c !== 'L').forEach(([c, ty]) => h += dt('dtype', c, day.t === c, ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
+    C.stateList().filter(([c]) => c !== 'L').forEach(([c, ty]) => h += dt('dtype', c, day.t === c, ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
     h += `<button class="qt del" data-act="dclear" data-k="${k}"><b>⌫</b><span>${t('clear')}</span></button></div>`;
     h += `<label class="chk small" style="margin:-4px 0 8px;font-size:13px"><input type="checkbox" data-act="dadd" ${ui.add ? 'checked' : ''}> 2 turnos/día (tocar suma un segundo turno)</label>`;
     if (ids.length) h += `<div class="small muted" style="margin:0 0 8px">${ids.map(id => { const sc = S().schedules.find(x => x.id === id); return sc ? `<b>${esc(sc.code)}</b> ${esc(sc.name)} · ${C.schedHours(sc)}` : ''; }).join('<br>')}</div>`;
@@ -328,6 +329,25 @@
     modal(h);
   }
   // Lista de turnos: código, nombre, horario y lo que computa (se usa en Ajustes y en Mis turnos)
+
+  // Estados en la misma lista que los turnos: código con su color, nombre y horas que computa
+  function stateRows() {
+    const y = new Date().getFullYear();
+    return `<div class="slist">` + C.stateList().map(([k, ty]) => { const cr = C.stateCredit(k, y), c = ty.col ? tint(ty.col) : 'var(--soft,#eee)';
+      return `<button class="srow" data-act="stedit" data-id="${k}"><span class="wchip" style="--c:${c};--tc:${ty.col ? '#1d1c22' : 'var(--ink)'};min-width:46px;text-align:center">${esc(ty.code)}</span><span class="sinfo"><b>${esc(ty.name)}</b><span>${k === 'V' ? 'Estado · rebaja el cómputo del mes' : k === 'L' ? 'Estado · día libre' : 'Estado'}</span></span><span class="scomp">${C.fmtNum(cr.h)} h<small>${cr.auto ? 'automático' : 'computa'}</small></span></button>`; }).join('') + `</div>`;
+  }
+  const STATE_COLORS = [['oliva', '#e8edc2'], ['verde', '#d4f0d8'], ['amarillo', '#fff1a8'], ['rojo', '#f9cfcf'], ['cian', '#cfeef4'], ['violeta', '#e3d6fa'], ['naranja', '#ffdbb8'], ['gris', '#dfe3e8'], ['', '#fde2f0'], ['', '#e6e0d4']];
+  function editState(id) {
+    const isNew = !id, base = id ? C.TYPES[id] : { code: '', name: '', col: '' }, st = S().settings;
+    const curHex = base.col ? C.COLORS[base.col] : '', cr = id ? C.stateCredit(id, new Date().getFullYear()) : { h: 0, auto: false };
+    const shv = id ? st.stateHours[id] : '', fixedH = id === 'V' || id === 'L';
+    modal(`<div class="row sp"><h2>${isNew ? 'Nuevo estado' : 'Editar estado'}</h2><button class="icon" data-act="schedback">×</button></div>
+      <div class="row"><div style="flex:2"><label>Nombre</label><input id="stn" value="${esc(base.name)}" placeholder="Ej. Formación"></div><div style="flex:1"><label>Código</label><input id="stc" value="${esc(base.code)}" maxlength="4" placeholder="FO" style="text-transform:uppercase"></div></div>
+      <label>Color</label><div class="swatches">${['none'].concat(STATE_COLORS.map(x => x[1])).map(hx => `<button class="sw ${hx === 'none' ? (curHex ? '' : 'on') : (curHex.toLowerCase() === hx ? 'on' : '')}" data-act="stcol" data-id="${hx}" style="${hx === 'none' ? '' : 'background:' + hx}">${hx === 'none' ? '∅' : ''}</button>`).join('')}</div>
+      ${fixedH ? `<p class="small muted" style="margin-top:10px">${id === 'V' ? 'Las vacaciones computan 0 h y rebajan el cómputo del mes (162 / 31 por día).' : 'El día libre computa 0 h.'}</p>` : `<label>Computa (horas al día)</label><input id="sth" type="text" inputmode="decimal" value="${shv === '' || shv === undefined || shv === null ? '' : C.fmtNum(+shv)}" placeholder="${id && cr.auto ? 'automático: ' + C.fmtNum(cr.h) : '0'}">${id === 'B' || id === 'P' || id === 'HS' ? '<div class="small muted" style="margin-top:4px">Déjalo vacío para que lo calcule la app.</div>' : ''}`}
+      <div class="row" style="margin-top:14px"><button class="btn block" data-act="stsave" data-id="${id || ''}">${t('save')}</button></div>
+      ${id && id !== 'L' ? `<button class="btn warn block" style="margin-top:8px" data-act="stdel" data-id="${id}">Eliminar estado</button>` : ''}`, sh => { sh.dataset.col = curHex || 'none'; });
+  }
   function afterSched() { if (ui.tab === 'set') { closeModal(); render(); } else openSched(); }   // al guardar desde Ajustes se vuelve a Ajustes
   function schedList() {
     return `<div class="slist">` + S().schedules.map(s => `<button class="srow" data-act="schedit" data-id="${s.id}"><span class="wchip" style="--c:${s.color};--tc:${inkOn(s.color)};min-width:46px;text-align:center">${esc(s.code || '?')}</span><span class="sinfo"><b>${esc(s.name)}</b><span>${C.schedHours(s)}${s.start2 ? ' (partido)' : ''}</span></span><span class="scomp">${C.fmtNum(C.schedComp(s))} h<small>computa</small></span></button>`).join('') + `</div>`;
@@ -435,6 +455,37 @@
     sched: openSched,
     schedit: el => editSched(el.dataset.id),
     schedback: () => afterSched(),
+    stedit: el => editState(el.dataset.id),
+    strestore: () => { S().settings.hiddenStates = []; C.save(); toast('Estados recuperados'); },
+    stcol: el => { const sh = el.closest('.sheet') || document.querySelector('#modal .sheet') || document.querySelector('#modal'); sh.dataset.col = el.dataset.id; el.parentElement.querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b === el)); },
+    stsave: el => {
+      const id = el.dataset.id, st = S().settings, name = $('#stn').value.trim(), code = $('#stc').value.trim().toUpperCase();
+      if (!name || !code) { toast('Pon nombre y código'); return; }
+      const clash = S().schedules.some(x => x.code === code) || Object.entries(C.TYPES).some(([k, ty]) => k !== id && ty.code === code);
+      if (clash) { toast('Ese código ya lo usa otro turno o estado'); return; }
+      const holder = document.querySelector('#modal [data-col]'), col = holder ? holder.dataset.col : 'none';
+      const hEl = $('#sth'), hv = hEl ? hEl.value.trim().replace(',', '.') : null;
+      if (id && C.TYPES[id] && !C.TYPES[id].custom) {
+        st.stateEdit = st.stateEdit || {}; st.stateEdit[id] = { name, code, color: col };
+        if (hEl) st.stateHours[id] = hv === '' ? '' : (+hv || 0);
+        st.importMap[code] = id;
+      } else {
+        st.customStates = st.customStates || [];
+        let c = st.customStates.find(x => x.id === id);
+        if (!c) { c = { id: 'S' + Date.now().toString(36).toUpperCase() }; st.customStates.push(c); }
+        Object.assign(c, { name, code, color: col === 'none' ? '' : col });
+        st.stateHours[c.id] = hv === '' || hv === null ? 0 : (+hv || 0);
+        st.importMap[code] = c.id;
+      }
+      C.save(); afterSched();
+    },
+    stdel: el => { const id = el.dataset.id, ty = C.TYPES[id], n = Object.values(S().days).filter(d => d.t === id).length;
+      confirmBox(`¿Eliminar «${ty.name}»?` + (n ? ` Hay ${n} día(s) con este estado: ${ty.custom ? 'se quedarán vacíos' : 'se conservan, pero el estado no aparecerá para elegirlo'}.` : ''), () => {
+        const st = S().settings;
+        if (ty.custom) { st.customStates = st.customStates.filter(x => x.id !== id); Object.entries(S().days).forEach(([k, d]) => { if (d.t === id) delete S().days[k]; }); delete st.stateHours[id]; Object.keys(st.importMap).forEach(c => { if (st.importMap[c] === id) delete st.importMap[c]; }); }
+        else { st.hiddenStates = Array.from(new Set((st.hiddenStates || []).concat(id))); }
+        C.save(); afterSched(); }); },
+
     pal: el => { ui.palColor = el.dataset.c; document.querySelectorAll('#pal .chip').forEach(c => c.classList.toggle('on', c.dataset.c === ui.palColor)); },
     schedsave: el => {
       const id = el.dataset.id, name = $('#sn').value.trim(); if (!name) return toast('Pon un nombre');
@@ -548,7 +599,7 @@
 
 
   /* ---------- arranque ---------- */
-  root.UI = { ui, acts, t, esc, inkOn, schedList, uid, Files, fileUrl, photosHtml, pickFiles, toast, modal, closeModal, confirmBox, render, fmtDate, monthName, help, openFile, syncNative, sha, android };
+  root.UI = { ui, acts, t, esc, inkOn, schedList, stateRows, uid, Files, fileUrl, photosHtml, pickFiles, toast, modal, closeModal, confirmBox, render, fmtDate, monthName, help, openFile, syncNative, sha, android };
   C.load();
   // Resaltado dinámico de hoy: al cambiar de día (medianoche) el halo pasa al día siguiente
   let lastToday = C.keyOf(new Date());
