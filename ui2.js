@@ -217,6 +217,8 @@
     C.save();
   });
   document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.shk !== undefined) { const t = String(el.value).trim().replace(',', '.'); S().settings.stateHours[el.dataset.shk] = t === '' ? '' : (isNaN(+t) ? '' : +t); C.save(); return; } if (el.dataset && el.dataset.mapcode !== undefined) { S().settings.importMap[el.dataset.mapcode] = el.value; C.save(); } });
+
+  try { indexedDB.deleteDatabase('miturno-auto'); } catch (e) { }   // quita las copias automáticas de la v3.5 (función retirada)
   async function exportAll() {
     const files = {}; for (const id of await U.Files.keys()) { const r = await U.Files.get(id); const b64 = await new Promise(res => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1]); f.readAsDataURL(r.blob); }); files[id] = { name: r.name, type: r.type, b64 }; }
     const json = JSON.stringify({ app: 'miturno', v: 1, date: new Date().toISOString(), state: S(), files });

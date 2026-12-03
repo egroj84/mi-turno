@@ -307,3 +307,5 @@ html:not([data-theme=dark]) #snow i{background:#cfe3f2;opacity:.8}
 /* ---- v3.4.1: anotación = triángulo de color en la esquina de abajo a la derecha ---- */
 .cell .ntri{position:absolute;right:0;bottom:0;width:17px;height:17px;background:linear-gradient(135deg,transparent 50%,#7c5cff 50%);border-bottom-right-radius:inherit;pointer-events:none}
 .cell.out .ntri{display:none}
+/* ---- v3.5.2: triángulo de anotación con un filo claro en la diagonal, para separarlo del color del turno ---- */
+.cell .ntri{width:19px;height:19px;background:linear-gradient(135deg,transparent calc(54% - 2px),var(--card) calc(54% - 2px) 54%,#7c5cff 54%)}

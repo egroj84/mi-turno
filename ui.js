@@ -140,7 +140,7 @@
     const role = info.shifts.length && !info.t ? C.dayRole(k) : '', band = C.ROLE_BAND[role] || '';
     if (rem) inner += `<div class="dots"><span class="dot r"></span></div>`;
     if (note) inner += `<i class="ntri" aria-label="Con anotación"></i>`;   // anotación: triángulo en la esquina de abajo a la derecha
-    if (note && note.text.trim()) inner += `<span class="nt">${esc(note.text.trim().split('\n')[0])}</span>`;
+    // (el texto de la anotación ya no se muestra en la casilla: basta el triángulo; se lee al abrir el día)
     // Relleno con el color del turno (en vez de las rayitas): --sc color, --sctx texto legible encima
     const sf = !col && info.shifts.length && !info.t ? info.shifts[0].sc.color : '';
     return { cls: 'cell' + (hol ? ' hol' : '') + (we ? ' we' : '') + (col ? ' tint' : '') + (band ? ' rb' : '') + (sf ? ' sf' : '') + (k === today ? ' today' : ''), inner, style: (col ? 'background:' + tint(col) + ';' : '') + (band ? '--band:' + band + ';' : '') + (sf ? `--sc:${sf};--sctx:${inkOn(sf)}` : '') };
