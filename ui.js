@@ -138,7 +138,8 @@
     const dd = S().days[k] || {};
     const col = C.dayColor(k, true);     // relleno solo para estados (V, PR, IT, HS, PNR); el rol va en una franja fina arriba
     const role = info.shifts.length && !info.t ? C.dayRole(k) : '', band = C.ROLE_BAND[role] || '';
-    if (note || rem) inner += `<div class="dots">${note ? '<span class="dot"></span>' : ''}${rem ? '<span class="dot r"></span>' : ''}</div>`;
+    if (rem) inner += `<div class="dots"><span class="dot r"></span></div>`;
+    if (note) inner += `<i class="ntri" aria-label="Con anotación"></i>`;   // anotación: triángulo en la esquina de abajo a la derecha
     if (note && note.text.trim()) inner += `<span class="nt">${esc(note.text.trim().split('\n')[0])}</span>`;
     // Relleno con el color del turno (en vez de las rayitas): --sc color, --sctx texto legible encima
     const sf = !col && info.shifts.length && !info.t ? info.shifts[0].sc.color : '';

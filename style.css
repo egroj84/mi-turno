@@ -304,3 +304,6 @@ html:not([data-theme=dark]) #snow i{background:#cfe3f2;opacity:.8}
 .hoy-x{margin-top:4px;font-weight:700;color:#c0262d}
 @media (prefers-reduced-motion:reduce){#snow{display:none}html[data-xmas] .top::after,html[data-xmas] .top h1::after{animation:none}}
 @media (prefers-color-scheme:dark){ html[data-theme=auto] .hoy-x{color:#ff7a7a} } html[data-theme=dark] .hoy-x{color:#ff7a7a}
+/* ---- v3.4.1: anotación = triángulo de color en la esquina de abajo a la derecha ---- */
+.cell .ntri{position:absolute;right:0;bottom:0;width:17px;height:17px;background:linear-gradient(135deg,transparent 50%,#7c5cff 50%);border-bottom-right-radius:inherit;pointer-events:none}
+.cell.out .ntri{display:none}
