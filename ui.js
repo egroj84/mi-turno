@@ -291,10 +291,11 @@
   const DOWL = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   function mondayOf(dt) { const r = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()); r.setDate(r.getDate() - C.dowMon(r)); return r; }
   function dayChips(k, info) {
-    if (info.t) { const ty = C.TYPES[info.t], c = ty && ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty ? ty.code : info.t)}</span>`; }
+    if (info.t) { const ty = C.TYPES[info.t], c = ty && ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty ? ty.code : info.t)}</span>` + xchips(info); }
     return info.shifts.map(x => `<span class="wchip ${liveF && liveF(k, x.sc) ? 'live' : ''}" style="--c:${x.sc.color};--tc:${inkOn(x.sc.color)}">${esc(x.sc.code || '?')}</span>`).join('')
-      + (info.extra || []).map(id => { const ty = C.TYPES[id], c = ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty.code)}</span>`; }).join('');
+      + xchips(info);
   }
+  const xchips = info => (info.extra || []).map(id => { const ty = C.TYPES[id], c = ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty.code)}</span>`; }).join('');
   let liveF = null;
   function weekView(today) {
     const w0 = ui.wk ? new Date(ui.wk) : mondayOf(new Date()), w6 = C.addDays(w0, 6);
@@ -365,7 +366,7 @@
     h += `<button class="qt del" data-act="dclear" data-k="${k}"><b>⌫</b><span>${t('clear')}</span></button></div>`;
     h += `<label class="chk small" style="margin:-4px 0 8px;font-size:13px"><input type="checkbox" data-act="dadd" ${ui.add ? 'checked' : ''}> 2 turnos/día (tocar suma un segundo turno)</label>`;
     if (ids.length) h += `<div class="small muted" style="margin:0 0 8px">${ids.map(id => { const sc = S().schedules.find(x => x.id === id); return sc ? `<b>${esc(sc.code)}</b> ${esc(sc.name)} · ${C.schedHours(sc)}` : ''; }).join('<br>')}</div>`;
-    if ((day.x || []).length) h += `<div class="small muted" style="margin:-4px 0 8px">${day.x.filter(id => C.TYPES[id]).map(id => `+ <b>${esc(C.TYPES[id].code)}</b> ${esc(C.TYPES[id].name)} · suma ${C.fmtNum(C.stateCredit(id, +k.slice(0, 4)).h)} h al turno`).join('<br>')}</div>`;
+    if ((day.x || []).length) h += `<div class="small muted" style="margin:-4px 0 8px">${day.x.filter(id => C.TYPES[id]).map(id => `+ <b>${esc(C.TYPES[id].code)}</b> ${esc(C.TYPES[id].name)} · ${day.t === 'L' ? 'día libre: computa' : 'suma'} ${C.fmtNum(C.stateCredit(id, +k.slice(0, 4)).h)} h${day.t === 'L' ? '' : ' al turno'}`).join('<br>')}</div>`;
     if (day.t === 'B') h += `<div class="seg"><button class="${(day.bt || 'enf') === 'enf' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="enf">Enfermedad</button><button class="${day.bt === 'acc' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="acc">Accidente laboral</button></div><div class="small muted">Se cobra según el art. 51 del convenio (orientativo).</div>`;
     if (info.shifts.length) {
       const role = C.dayRole(k);
@@ -563,8 +564,8 @@
       d.t = null; delete d.bt; }); reopenDay(); },
     dadd: el => { ui.add = el.checked; },
     dtype: el => { setDay(el.dataset.k, d => { const id = el.dataset.id;
-      if (C.TYPES[id] && C.TYPES[id].suma && (d.s || []).length && !d.t) { d.x = d.x || []; const i = d.x.indexOf(id); if (i >= 0) d.x.splice(i, 1); else d.x.push(id); if (!d.x.length) delete d.x; return; }   // se suma al turno
-      if (d.t === id) { d.t = null; delete d.bt; } else { d.t = id; if (d.t === 'B') d.bt = d.bt || 'enf'; else delete d.bt; d.s = []; delete d.x; } }); reopenDay(); },
+      if (C.TYPES[id] && C.TYPES[id].suma && ((d.s || []).length ? !d.t : (!d.t || d.t === 'L'))) { if (!(d.s || []).length && !d.t) { d.t = 'L'; d.xl = 1; } d.x = d.x || []; const i = d.x.indexOf(id); if (i >= 0) d.x.splice(i, 1); else d.x.push(id); if (!d.x.length) { delete d.x; if (d.xl) { delete d.t; delete d.xl; } } return; }   // se suma al turno
+      if (d.t === id) { d.t = null; delete d.bt; delete d.x; delete d.xl; } else { d.t = id; if (d.t === 'B') d.bt = d.bt || 'enf'; else delete d.bt; d.s = []; delete d.x; delete d.xl; } }); reopenDay(); },
     drole: el => { const k = el.dataset.k, s = S(), d = s.days[k]; if (!d) return; if (el.dataset.id === (s.settings.role || 'vs')) delete d.role; else d.role = el.dataset.id; C.save(true); reopenDay(); },
     dbt: el => { setDay(el.dataset.k, d => d.bt = el.dataset.id); reopenDay(); },
     dclear: el => { const s = S(); delete s.days[el.dataset.k]; C.save(); reopenDay(); },
@@ -605,8 +606,8 @@
     setDay(k, d => {
       const q = ui.quick;
       if (q === 'X') { delete d.s; d.t = null; delete d.bt; return; }
-      if (C.TYPES[q] && C.TYPES[q].suma && (d.s || []).length && !d.t) { d.x = d.x || []; const i = d.x.indexOf(q); if (i >= 0) d.x.splice(i, 1); else d.x.push(q); if (!d.x.length) delete d.x; return; }   // se suma al turno
-      if (C.TYPES[q]) { delete d.x; if (d.t === q) { d.t = null; d.s = []; delete d.bt; return; } d.s = []; d.t = q; if (q === 'B') d.bt = d.bt || 'enf'; else delete d.bt; return; }
+      if (C.TYPES[q] && C.TYPES[q].suma && ((d.s || []).length ? !d.t : (!d.t || d.t === 'L'))) { if (!(d.s || []).length && !d.t) { d.t = 'L'; d.xl = 1; } d.x = d.x || []; const i = d.x.indexOf(q); if (i >= 0) d.x.splice(i, 1); else d.x.push(q); if (!d.x.length) { delete d.x; if (d.xl) { delete d.t; delete d.xl; } } return; }   // se suma al turno
+      if (C.TYPES[q]) { delete d.x; delete d.xl; if (d.t === q) { d.t = null; d.s = []; delete d.bt; return; } d.s = []; d.t = q; if (q === 'B') d.bt = d.bt || 'enf'; else delete d.bt; return; }
       if (!add && !d.t && d.s && d.s.length === 1 && d.s[0] === q) { d.s = []; return; }   // tocar otra vez el mismo turno lo quita
       d.t = null; delete d.bt; d.s = d.s || [];
       if (add) { if (!d.s.includes(q)) d.s.push(q); } else d.s = [q];

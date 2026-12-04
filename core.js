@@ -94,6 +94,8 @@
           if (!st.customStates.some(c => c.code === 'FO')) { st.customStates.push({ id: 'FO', code: 'FO', name: 'Formación', color: '#e3d6fa', suma: true }); st.stateHours.FO = 5; st.importMap.FO = 'FO'; }
         }
         { const fo = (state.settings.customStates || []).find(c => c.id === 'FO'); if (fo && !state.settings.migFOsuma) { fo.suma = true; state.settings.migFOsuma = true; } }   // FO se suma al turno
+        { const sumaIds = new Set((state.settings.customStates || []).filter(c => c.suma).map(c => c.id));   // v3.11: FO sola en día libre → L + FO
+          Object.values(state.days).forEach(d => { if (d.t && sumaIds.has(d.t) && !(d.s || []).length) { d.x = [d.t]; d.t = 'L'; d.xl = 1; } }); }
         if (!state.settings.migMalaga) {   // fiestas locales de Málaga capital puestas de serie (una sola vez; antes no llegaba a quien ya usaba la app)
           state.settings.migMalaga = true; state.settings.lhMalaga = true; const lm = Object.keys((root.DATA || {}).localMalaga || {});
           state.settings.localHolidays = Array.from(new Set((state.settings.localHolidays || []).concat(lm))).sort();
