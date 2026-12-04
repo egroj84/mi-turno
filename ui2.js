@@ -24,7 +24,7 @@
       <div class="kv"><span>Desempleo (${String(p.ss.des_pct).replace('.', ',')} %)</span><b>-${C.money(p.ss.des)}</b></div>
       <div class="kv"><span>Formación profesional (0,10 %)</span><b>-${C.money(p.ss.fp)}</b></div>
       <div class="kv"><span>${t('irpf')} (${String(p.irpfPct).replace('.', ',')} %)</span><b>-${C.money(p.irpf)}</b></div></div>`;
-    if (!p.ms.lead && S().settings.role === 'vs') h += `<div class="small muted" style="margin:-4px 2px 8px">Plus jefe de equipo: en la hoja de cada día elige «Ese día haces de ▸ Jefe de equipo», o en Ajustes ▸ Categoría y nómina pon «Jefe de equipo».</div>`;
+    if (!p.ms.lead && S().settings.role === 'vs') h += `<div class="small muted" style="margin:-4px 2px 8px">Plus jefe de equipo: en la hoja de cada día elige «Ese día haces de ▸ Jefe de equipo», o en Ajustes ▸ Calendario ▸ Días de jefe de equipo elige «Todos mis turnos».</div>`;
     if (p.bajaDias) h += `<div class="alert">Este mes tienes ${p.bajaDias} día(s) de IT. La estimación aplica los porcentajes del art. 51 del convenio. Los 3 primeros días y los dos primeros procesos del año tienen reglas propias: compruébalo con tu empresa.</div>`;
     // Nómina real
     const mine = S().payslips.filter(x => x.ym === ym);
@@ -167,44 +167,58 @@
   const bind = (path, type) => `data-bind="${path}" data-type="${type || 'str'}"`;
   const val = path => path.split('.').reduce((o, k) => o && o[k], S());
   function renderSettings() {
-    const s = S().settings, A = U.android();
+    const s = S().settings;
     const inp = (label, path, type, extra) => `<label>${label}</label><input ${bind(path, type === 'number' ? 'num' : 'str')} type="${type || 'text'}" value="${esc(val(path))}" ${extra || ''}>`;
     const chk = (label, path) => `<label class="chk"><input type="checkbox" ${bind(path, 'bool')} ${val(path) ? 'checked' : ''}> ${label}</label>`;
-    let h = `<div class="card"><h2>Apariencia</h2>
-      <label>Estilo</label><div class="seg">${[['app', 'Mi Turno'], ['ios', 'iOS']].map(([v, n]) => `<button class="${(s.style || 'app') === v ? 'on' : ''}" data-act="setstyle" data-id="${v}">${n}</button>`).join('')}</div>
-      <label>Tema</label><select ${bind('settings.theme')}>${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([v, n]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-      ${chk('Adornos de temporada (Navidad, Semana Santa, Feria de Málaga, San Juan, Halloween y fiestas)', 'settings.xmas')}</div>`;
-    h += `<div class="card"><h2>${t('region')}</h2><select ${bind('settings.ccaa')} data-after="holidays">${Object.entries(root.DATA.ccaa).map(([k, n]) => `<option value="${k}" ${s.ccaa === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
-      <label>${t('localHolidays')}</label>${s.localHolidays.map(k => `<div class="kv"><span>${U.fmtDate(k)}${(root.DATA.localMalaga || {})[k] ? ` <span class="muted small">· ${esc(root.DATA.localMalaga[k])}</span>` : ''}</span><button class="link" data-act="lhdel" data-id="${k}">×</button></div>`).join('')}<div class="row"><input type="date" id="lhd"><button class="btn sm" data-act="lhadd">${t('add')}</button></div></div>`;
-    h += `<div class="card"><div class="row sp"><h2>${t('level')} y nómina</h2>${U.help('nomina')}</div><select ${bind('settings.level')}><option value="vig" ${s.level === 'vig' ? 'selected' : ''}>Vigilante de Seguridad (tabla del convenio)</option><option value="custom" ${s.level === 'custom' ? 'selected' : ''}>Otra categoría (introduzco los importes)</option></select>
-      ${s.level === 'custom' ? inp('Sueldo base mensual (€)', 'settings.custom.base', 'number', 'step="0.01"') + inp('Plus de peligrosidad mensual (€)', 'settings.custom.pel', 'number', 'step="0.01"') + inp('Plus de transporte mensual (€)', 'settings.custom.transp', 'number', 'step="0.01"') + inp('Plus de vestuario mensual (€)', 'settings.custom.vest', 'number', 'step="0.01"') : ''}
-      ${inp('Quinquenios cumplidos (desde 1997)', 'settings.quinquenios', 'number', 'min="0" step="1"')}${inp('Trienios anteriores a 1997 (importe mensual €)', 'settings.trienios', 'number', 'step="0.01"')}${inp('Otros complementos fijos al mes (€)', 'settings.otros', 'number', 'step="0.01"')}
-      <label>Tu categoría en el cuadrante</label><select ${bind('settings.role')}>${[['vs', 'Vigilante (marco a mano los días que hago de jefe de equipo)'], ['je', 'Jefe de equipo (todos mis turnos)'], ['insp', 'Inspector']].map(([o, n]) => `<option value="${o}" ${(s.role || 'vs') === o ? 'selected' : ''}>${n}</option>`).join('')}</select>
-      <div class="small muted" style="margin-top:4px">Los días de jefe de equipo llevan una franja fina <b style="border-top:4px solid ${C.ROLE_BAND.je};padding:0 4px">naranja</b> arriba de la casilla, y los de inspector una <b style="border-top:4px solid ${C.ROLE_BAND.insp};padding:0 4px">gris</b>. Cada día se puede cambiar en su hoja.<br>Plus jefe de equipo: ${C.money(C.pay(new Date().getFullYear()).jefe)} por hora (10 % del salario base entre 162 h, art. 43 d). Sale en el desglose de la nómina.</div>
-      ${inp('Retención de IRPF (%)', 'settings.irpf', 'number', 'step="0.01"')}${inp('Horas mensuales de referencia (extra a partir de…)', 'settings.refMes', 'number', 'step="1"')}${inp('Jornada anual (h)', 'settings.jornadaAnual', 'number', 'step="1"')}
-      ${chk('Pagas extra prorrateadas en 12 mensualidades', 'settings.prorrata')}${chk('Contrato temporal (desempleo 1,60 %)', 'settings.contratoTemporal')}</div>`;
-    const SH = s.stateHours || {}, auto = { V: C.fmtH(C.vacHoursPerDay()).replace(':', ','), B: (s.jornadaAnual / (C.daysInYear(new Date().getFullYear()) - 31)).toFixed(2).replace('.', ',') };
-    const stRow = ([k, ty]) => {
-      const fixed = k === 'V' ? '0 h · rebaja el cómputo' : k === 'L' ? '0 h' : null;
-      return `<div class="row sp st-row"><span class="wchip" style="--c:${ty.col ? `var(--c-${ty.col},${C.COLORS[ty.col]})` : 'var(--soft,#eee)'};--tc:${ty.col ? '#1d1c22' : 'var(--ink)'};min-width:46px;text-align:center">${ty.code}</span><span style="flex:1">${esc(ty.name)}</span>${fixed ? `<span class="small muted">${fixed}</span>` : `<input data-shk="${k}" type="text" inputmode="decimal" value="${SH[k] === '' || SH[k] === undefined ? '' : String(SH[k]).replace('.', ',')}" placeholder="${auto[k] ? 'auto ' + auto[k] : '0'}" style="width:100px;text-align:right"><span class="small muted">h</span>`}</div>`;
-    };
-    h += `<div class="card"><div class="row sp"><h2>Turnos y estados</h2>${U.help('turnos')}</div><div class="small muted" style="margin-bottom:4px">Toca uno para cambiar su horario, color o las horas que computa, o para eliminarlo.</div>${U.schedList()}${U.stateRows()}
+    const sec = (title, topic) => `<div class="sset"><span>${title}</span>${topic ? U.help(topic) : ''}</div>`;
+    const y = new Date().getFullYear();
+    let h = '';
+    // 1 · Turnos y estados (lo que más se usa)
+    h += sec('Turnos y estados', 'turnos') + `<div class="card"><div class="small muted" style="margin-bottom:4px">Toca uno para cambiar su horario, color o las horas que computa, o para eliminarlo.</div>${U.schedList()}${U.stateRows()}
       <div class="row" style="margin-top:10px"><button class="btn soft block" data-act="schedit" data-id="">Añadir turno</button><button class="btn soft block" data-act="stedit" data-id="">Añadir estado</button></div>${(s.hiddenStates || []).length ? `<button class="link small" style="margin-top:8px" data-act="strestore">Recuperar estados eliminados (${s.hiddenStates.map(k => esc(C.TYPES[k] ? C.TYPES[k].code : k)).join(', ')})</button>` : ''}</div>`;
-    const im = s.importMap, opts = sel => [['-', 'Ignorar']].concat(Object.entries(C.TYPES).map(([k, ty]) => [k, ty.code + ' · ' + ty.name])).concat(S().schedules.map(x => [x.id, (x.code || '') + ' · ' + x.name])).map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
-    h += `<div class="card"><div class="row sp"><h2>Cuadrante anual VIVO EULEN</h2>${U.help('eulen')}</div>
-      <div class="small muted">«Informe cuadrante gráfico por empleado» en PDF: importa los 12 meses de una vez (horarios, vacaciones y libres) y comprueba cada mes con el total de horas del PDF.</div>
+    // 2 · Calendario: festivos y jefe de equipo
+    h += sec('Calendario') + `<div class="card">
+      <label style="margin-top:0">Comunidad autónoma</label><select ${bind('settings.ccaa')} data-after="holidays">${Object.entries(root.DATA.ccaa).map(([k, n]) => `<option value="${k}" ${s.ccaa === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      ${(root.DATA.prov[s.ccaa] || []).length > 1 ? `<label>Provincia</label><select ${bind('settings.prov')} data-after="holidays">${root.DATA.prov[s.ccaa].map(([k, n]) => `<option value="${k}" ${s.prov === k ? 'selected' : ''}>${n}</option>`).join('')}</select>` : ''}
+      <div class="small muted" style="margin-top:6px">${(() => { const y = new Date().getFullYear(), cap = C.provName(s.prov), f = yy => Object.keys(C.localesOf(s.prov, yy)).sort().map(k => { const d = C.parseKey(k); return d.getDate() + ' ' + U.monthName(d.getMonth()).slice(0, 3).toLowerCase(); }).join(' y ') || 'sin publicar'; return `Se marcan solos los festivos nacionales, los de la comunidad y las fiestas locales de <b>${esc(cap)}</b> capital: ${f(y)} (${y}) · ${f(y + 1)} (${y + 1}).`; })()}</div>
+      <details class="lhd" style="border:0;padding:0;margin-top:10px" ${ui.lhOpen ? 'open' : ''}><summary>Festivos añadidos por ti (${(s.extraHol || []).length})</summary>
+        <div class="small muted" style="margin:2px 0 6px">Para un festivo que no esté puesto (de otro municipio, un traslado…). Se suma a los automáticos.</div>
+        ${(s.extraHol || []).map(r => { const [k, n] = r.split('|'); return `<div class="kv"><span>${U.fmtDate(k)}${n ? ` <span class="muted small">· ${esc(n)}</span>` : ''}</span><button class="link" data-act="xhdel" data-id="${esc(r)}">×</button></div>`; }).join('')}
+        <div class="grid2" style="margin-top:6px"><div><label style="margin-top:0">Fecha</label><input type="date" id="xhd"></div><div><label style="margin-top:0">Nombre (opcional)</label><input id="xhn" placeholder="Fiesta local"></div></div>
+        <button class="btn soft block" style="margin-top:8px" data-act="xhadd">Añadir festivo</button></details>
+      <label>Días de jefe de equipo</label><select ${bind('settings.role')}>${[['vs', 'Solo los días marcados'], ['je', 'Todos mis turnos'], ['insp', 'Inspector']].map(([o, n]) => `<option value="${o}" ${(s.role || 'vs') === o ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <div class="small muted" style="margin-top:4px">Llevan una franja fina <b style="border-top:4px solid ${C.ROLE_BAND.je};padding:0 4px">naranja</b> arriba de la casilla (inspector: <b style="border-top:4px solid ${C.ROLE_BAND.insp};padding:0 4px">gris</b>). Cada día se puede cambiar en su hoja.</div></div>`;
+    // 3 · Nómina (Vigilante de Seguridad, tabla del convenio)
+    h += sec('Nómina', 'nomina') + `<div class="card">
+      <div class="small muted">Vigilante de Seguridad · tabla del convenio ${y}. Plus jefe de equipo: ${C.money(C.pay(y).jefe)} por hora.</div>
+      <div class="grid2"><div>${inp('Quinquenios', 'settings.quinquenios', 'number', 'min="0" step="1"')}</div><div>${inp('Trienios (€/mes)', 'settings.trienios', 'number', 'step="0.01"')}</div></div>
+      <div class="grid2"><div>${inp('Otros fijos (€/mes)', 'settings.otros', 'number', 'step="0.01"')}</div><div>${inp('IRPF (%)', 'settings.irpf', 'number', 'step="0.01"')}</div></div>
+      <div class="small muted" style="margin-top:6px">Quinquenios cumplidos desde 1997; trienios: importe de los anteriores a 1997.</div>
+      <div class="grid2"><div>${inp('Horas al mes', 'settings.refMes', 'number', 'step="1"')}</div><div>${inp('Jornada anual (h)', 'settings.jornadaAnual', 'number', 'step="1"')}</div></div>
+      <div class="small muted" style="margin-top:4px">Horas al mes: a partir de ellas cuentan como extra.</div>
+      ${chk('Pagas extra prorrateadas en 12 mensualidades', 'settings.prorrata')}${chk('Contrato temporal (desempleo 1,60 %)', 'settings.contratoTemporal')}</div>`;
+    // 4 · Importar
+    h += sec('Importar cuadrante', 'eulen') + `<div class="card">
+      <div class="small muted">El PDF del mes se importa desde el botón + del Calendario. Aquí, el «Informe cuadrante gráfico por empleado» de VIVO EULEN: los 12 meses de una vez, comprobando cada mes con el total de horas del PDF.</div>
       <button class="btn warn block" style="margin-top:10px" data-act="importeulen">Importar cuadrante anual (PDF VIVO EULEN)</button></div>`;
-    h += `<div class="card"><h2>${t('privacy')}</h2><p class="small muted">Todo se guarda sólo en este móvil. Sin registro, sin anuncios y sin datos del servicio.</p>
-      <div class="row" style="margin-top:12px"><button class="btn soft block" data-act="export">${t('backup')}</button><button class="btn soft block" data-act="import">${t('restore')}</button></div></div>`;
-    h += `<div class="card"><h2>${t('help')}</h2><button class="btn soft block" data-act="help">Abrir manual</button></div>`;
-    h += `<div class="card small"><h2>Fuentes oficiales</h2>
+    // 5 · Copias
+    h += sec('Copias de seguridad') + `<div class="card"><p class="small muted" style="margin-top:0">Todo se guarda sólo en este móvil. Sin registro, sin anuncios y sin datos del servicio.</p>
+      <div class="row" style="margin-top:10px"><button class="btn soft block" data-act="export">${t('backup')}</button><button class="btn soft block" data-act="import">${t('restore')}</button></div>${autoBackupPart()}</div>`;
+    // 6 · Apariencia
+    h += sec('Apariencia') + `<div class="card">
+      <label style="margin-top:0">Estilo</label><div class="seg">${[['app', 'Mi Turno'], ['ios', 'iOS']].map(([v, n]) => `<button class="${(s.style || 'app') === v ? 'on' : ''}" data-act="setstyle" data-id="${v}">${n}</button>`).join('')}</div>
+      <label>Tema</label><select ${bind('settings.theme')}>${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([v, n]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      ${chk('Adornos de temporada (Navidad, Semana Santa, Feria, San Juan, Halloween…)', 'settings.xmas')}</div>`;
+    // 7 · Ayuda e información
+    h += sec('Ayuda') + `<div class="card"><button class="btn soft block" data-act="help">Abrir manual</button>
+      <details class="small" style="margin-top:10px;border:0"><summary>Fuentes oficiales</summary><div style="margin-top:6px">
       <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-8569">Convenio colectivo estatal de empresas de seguridad 2026-2030 (BOE-A-2026-8569)</a><br>
       <a class="link" href="https://www.boe.es/buscar/act.php?id=BOE-A-2015-11430">Estatuto de los Trabajadores</a><br>
       <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2025-21667">Fiestas laborales 2026 (BOE-A-2025-21667)</a><br>
       <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-21254">Fiestas laborales 2027 (BOE-A-2026-21254)</a><br>
       <a class="link" href="https://www.boe.es/buscar/doc.php?id=BOE-A-2026-7296">Cotización a la Seguridad Social 2026 (BOE-A-2026-7296)</a><br>
-      <a class="link" href="https://sede.agenciatributaria.gob.es">Agencia Tributaria (IRPF)</a><p class="muted">Mi Turno es una app independiente. No representa ni está vinculada a ningún organismo público, sindicato ni asociación empresarial. ${t('disclaimer')}</p></div>`;
-    h += `<div class="card"><button class="btn bad block" data-act="wipe">Borrar todos mis datos</button></div>`;
+      <a class="link" href="https://sede.agenciatributaria.gob.es">Agencia Tributaria (IRPF)</a><p class="muted">Mi Turno es una app independiente. No representa ni está vinculada a ningún organismo público, sindicato ni asociación empresarial. ${t('disclaimer')}</p></div></details></div>`;
+    h += `<div class="card" style="margin-top:18px"><button class="btn bad block" data-act="wipe">Borrar todos mis datos</button></div>`;
     h += `<p class="small muted" style="text-align:center;margin:14px 0 4px">Mi Turno · versión ${root.APP_VERSION || ''}</p>`;
     return h;
   }
@@ -213,15 +227,53 @@
     const path = el.dataset.bind.split('.'), type = el.dataset.type; let v = el.type === 'checkbox' ? el.checked : el.value;
     if (type === 'num') v = parseFloat(v) || 0;
     let o = S(); for (let i = 0; i < path.length - 1; i++) o = o[path[i]]; o[path[path.length - 1]] = v;
+    if (el.dataset.bind === 'settings.ccaa') { const ps = root.DATA.prov[v] || []; S().settings.prov = v === 'AN' ? 'MA' : (ps[0] || [''])[0]; }
     if (el.dataset.after === 'holidays' || el.dataset.bind === 'settings.ccaa') C.clearHolidayCache();
     C.save();
   });
   document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.shk !== undefined) { const t = String(el.value).trim().replace(',', '.'); S().settings.stateHours[el.dataset.shk] = t === '' ? '' : (isNaN(+t) ? '' : +t); C.save(); return; } if (el.dataset && el.dataset.mapcode !== undefined) { S().settings.importMap[el.dataset.mapcode] = el.value; C.save(); } });
 
   try { indexedDB.deleteDatabase('miturno-auto'); } catch (e) { }   // quita las copias automáticas de la v3.5 (función retirada)
-  async function exportAll() {
+  async function buildBackup() {
     const files = {}; for (const id of await U.Files.keys()) { const r = await U.Files.get(id); const b64 = await new Promise(res => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1]); f.readAsDataURL(r.blob); }); files[id] = { name: r.name, type: r.type, b64 }; }
-    const json = JSON.stringify({ app: 'miturno', v: 1, date: new Date().toISOString(), state: S(), files });
+    return JSON.stringify({ app: 'miturno', v: 1, date: new Date().toISOString(), state: S(), files });
+  }
+  /* ---------- copia automática (solo en la app de Android): carpeta elegida una vez, una copia por día, las 10 últimas ---------- */
+  const AB = () => { const A = U.android(); return A && A.autoBackup && A.pickBackupFolder ? A : null; };
+  let abT = null, abDirty = false, abBusy = false;
+  async function runAuto() {
+    abT = null; const A = AB(), s = S().settings;
+    if (!A || !s.autoBk || !abDirty || abBusy) return;
+    abDirty = false; abBusy = true;
+    try {
+      const r = A.autoBackup(C.keyOf(new Date()), await buildBackup());
+      if (r) { if (s.autoBkErr !== r) U.toast('Copia automática: ' + r); s.autoBkErr = r; }
+      else { s.autoBkLast = Date.now(); delete s.autoBkErr; }
+      C.save(true);
+    } catch (e) { } finally { abBusy = false; }
+  }
+  function queueAuto(now) { if (!AB() || !S().settings.autoBk) return; abDirty = true; clearTimeout(abT); abT = setTimeout(runAuto, now ? 50 : 8000); }
+  C.onChange(() => queueAuto());
+  document.addEventListener('visibilitychange', () => { if (document.hidden && abT) { clearTimeout(abT); runAuto(); } });   // al salir de la app, guarda lo pendiente
+  setTimeout(() => { const s = S().settings; if (s.autoBk && s.autoBkErr) queueAuto(true); }, 3000);   // reintenta si la última falló
+  root.onBackupFolder = name => {
+    const s = S().settings;
+    if (name) { s.autoBk = true; s.autoBkDir = name; delete s.autoBkErr; C.save(); queueAuto(true); U.toast('Copia automática activada'); }
+    else C.save();   // cancelado: se queda como estaba
+  };
+  function autoBackupPart() {
+    if (!AB()) return '';
+    const s = S().settings, last = s.autoBkLast ? new Date(s.autoBkLast) : null;
+    const when = last ? (C.keyOf(last) === C.keyOf(new Date()) ? 'hoy' : last.getDate() + '/' + (last.getMonth() + 1)) + ' a las ' + C.pad(last.getHours()) + ':' + C.pad(last.getMinutes()) : 'todavía ninguna';
+    return `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:6px">
+      <label class="chk"><input type="checkbox" data-act="abtoggle" ${s.autoBk ? 'checked' : ''}> Copia automática en una carpeta</label>
+      <div class="small muted">Eliges la carpeta una vez (del móvil, la tarjeta SD o una nube como Google Drive, si aparece en el selector). Cada vez que cambias algo se guarda la copia del día; se quedan las 10 últimas. Para recuperarla: «Restaurar copia» y eliges el archivo MiTurno_auto_….json.</div>
+      ${s.autoBk ? `<div class="small" style="margin-top:8px">Carpeta: <b>${esc(s.autoBkDir || 'elegida')}</b> · Última copia: <b>${when}</b></div>
+      ${s.autoBkErr ? `<div class="small" style="color:var(--red,#c0392b);margin-top:4px">No se pudo guardar: ${esc(s.autoBkErr)}</div>` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn soft block" data-act="abfolder">Cambiar carpeta</button><button class="btn soft block" data-act="abnow">Copiar ahora</button></div>` : ''}</div>`;
+  }
+  async function exportAll() {
+    const json = await buildBackup();
     const name = 'MiTurno_copia_' + C.keyOf(new Date()) + '.json';
     const A = U.android();
     if (A && A.saveFile) A.saveFile(name, 'application/json', btoa(unescape(encodeURIComponent(json))));
@@ -237,12 +289,15 @@
   Object.assign(acts, {
     lang: el => { S().settings.lang = el.dataset.id; C.save(); },
     setstyle: el => { S().settings.style = el.dataset.id; C.save(); },
-    lhadd: () => { const v = $('#lhd').value; if (!v) return; const s = S().settings; if (!s.localHolidays.includes(v)) s.localHolidays.push(v); s.localHolidays.sort(); C.clearHolidayCache(); C.save(); },
-    lhdel: el => { const s = S().settings; s.lhRemoved = Array.from(new Set((s.lhRemoved || []).concat(el.dataset.id))); s.localHolidays = s.localHolidays.filter(k => k !== el.dataset.id); C.clearHolidayCache(); C.save(); },
     pinset: () => U.modal(`<div class="row sp"><h2>${t('setPin')}</h2><button class="icon" data-act="close">×</button></div><label>PIN (4 a 8 cifras)</label><input id="p1" type="password" inputmode="numeric" maxlength="8"><label>Repite el PIN</label><input id="p2" type="password" inputmode="numeric" maxlength="8"><button class="btn block" style="margin-top:14px" data-act="pinsave">${t('save')}</button>`),
     pinsave: async () => { const a = $('#p1').value, b = $('#p2').value; if (!/^\d{4,8}$/.test(a)) return U.toast('4 a 8 cifras'); if (a !== b) return U.toast('No coinciden'); S().settings.pin = await U.sha(a); U.closeModal(); C.save(); },
     pinoff: () => U.confirmBox('¿Quitar el PIN?', () => { S().settings.pin = null; S().settings.bio = false; C.save(); }, t('removePin')),
+    xhadd: () => { ui.lhOpen = true; const k = $('#xhd').value, n = ($('#xhn').value || '').trim().replace(/[|,]/g, ' '); if (!k) return U.toast('Elige la fecha'); const s = S().settings; s.extraHol = (s.extraHol || []).filter(r => !r.startsWith(k + '|')).concat(k + '|' + n).sort(); C.clearHolidayCache(); C.save(); },
+    xhdel: el => { ui.lhOpen = true; const s = S().settings; s.extraHol = (s.extraHol || []).filter(r => r !== el.dataset.id); C.clearHolidayCache(); C.save(); },
     export: exportAll, import: importAll,
+    abtoggle: () => { const s = S().settings, A = AB(); if (!A) return; if (s.autoBk) { s.autoBk = false; C.save(); return; } const dir = A.backupFolder(); if (dir) { s.autoBk = true; s.autoBkDir = dir; delete s.autoBkErr; C.save(); queueAuto(true); } else { A.pickBackupFolder(); } },
+    abfolder: () => { const A = AB(); if (A) A.pickBackupFolder(); },
+    abnow: async () => { abDirty = true; clearTimeout(abT); await runAuto(); U.toast(S().settings.autoBkErr ? 'No se pudo hacer la copia' : 'Copia guardada'); U.render(); },
     mapadd: () => { const k = ($('#mapnew').value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!k) return; S().settings.importMap[k] = S().settings.importMap[k] || '-'; C.save(); },
     mapdel: el => { delete S().settings.importMap[el.dataset.id]; C.save(); },
     wipe: () => U.confirmBox('Se borrarán turnos, notas, fotos y ajustes de este móvil. No se puede deshacer.', async () => { for (const k of await U.Files.keys()) await U.Files.del(k); localStorage.removeItem('miturno.v1'); location.reload(); })
@@ -250,7 +305,7 @@
 
   /* ================= MANUAL ================= */
   const HELP = [
-    ['inicio', 'Primeros pasos', 'Mi Turno guarda tus turnos, tus horas y una estimación de tu nómina. Todo se queda en tu móvil: sin registro, sin anuncios y sin envío de datos.\n\n1. En Ajustes elige tu comunidad autónoma (festivos), tu categoría en el cuadrante (vigilante, jefe de equipo o inspector), tus quinquenios y tu IRPF.\n2. Mete tus turnos: importa el cuadrante (botón + ▸ Importar cuadrante, mes a mes, o Ajustes ▸ Cuadrante anual VIVO EULEN, el año entero) o márcalos a mano.\n3. Comprueba siempre lo importado con tu PDF.'],
+    ['inicio', 'Primeros pasos', 'Mi Turno guarda tus turnos, tus horas y una estimación de tu nómina. Todo se queda en tu móvil: sin registro, sin anuncios y sin envío de datos.\n\n1. En Ajustes ▸ Calendario elige tu comunidad autónoma (festivos) y si haces de jefe de equipo; en Ajustes ▸ Nómina, tus quinquenios y tu IRPF.\n2. Mete tus turnos: importa el cuadrante (botón + ▸ Importar cuadrante, mes a mes, o Ajustes ▸ Importar cuadrante ▸ VIVO EULEN, el año entero) o márcalos a mano.\n3. Comprueba siempre lo importado con tu PDF.'],
     ['pantalla', 'La pantalla principal', 'Arriba, la tarjeta «Hoy» enseña tu turno de hoy en grande (o el próximo, si hoy libras), y cuánto falta para empezar o terminar. Tócala para abrir el día.\n\nCambia de mes deslizando el dedo a izquierda o derecha sobre el calendario, o con las flechas. Toca el nombre del mes para volver a hoy. El día de hoy lleva un halo que «respira». Cada día con turno se rellena del color de ese turno; los días de jefe de equipo llevan además una franja naranja arriba.\n\nDebajo, el resumen del mes con tres cifras: Horas, Cómputo y Arrastre. Toca «Más detalle» para ver nocturnas, fines de semana y festivos, horas extra, jornada anual y vacaciones que te quedan.\n\nArriba a la derecha, el lápiz pone turnos (marcado rápido) y el botón + abre Importar PDF (el cuadrante del mes) y Exportar PDF (el mes en PDF). Encima del calendario puedes cambiar entre las vistas Semana, Mes y Año.'],
     ['marcado', 'Marcado rápido', 'Toca el lápiz de arriba. Abajo aparece una fila de fichas de colores: M, T, N y L primero, luego el resto de turnos, los estados (V, PR, IT, HS, AP, PNR) y Borrar. Toca una ficha y después los días: cada toque pone ese turno. Si vuelves a tocar un día con el mismo turno, se quita. Puedes cambiar de mes con las flechas o deslizando sobre el calendario sin salir. Marca «2 turnos/día» para sumar un segundo turno al mismo día. Pulsa «Hecho» al acabar.'],
     ['dia', 'Un día en detalle', 'Toca un día para abrir su hoja: cambia el turno o el estado (V, PR, IT, HS, AP, PNR, L), elige si ese día haces de vigilante, jefe de equipo o inspector, escribe una anotación con fotos o archivos (se guarda sola) y añade recordatorios. Los días con anotación llevan un punto naranja y se ve el principio del texto; los que tienen recordatorio, un punto azul. Los recordatorios solo suenan con alarma en la app de Android (APK).'],

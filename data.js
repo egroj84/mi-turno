@@ -1,4 +1,4 @@
-window.APP_VERSION = '3.11';
+window.APP_VERSION = '3.16';
 /* Datos oficiales: Convenio colectivo estatal de empresas de seguridad 2026-2030 (BOE-A-2026-8569),
    fiestas laborales 2026 (BOE-A-2025-21667) y 2027 (BOE-A-2026-21254), cotización 2026 (BOE-A-2026-7296). */
 window.DATA = {
@@ -74,3 +74,87 @@ window.DATA.localMalaga = {
   '2026-08-19': 'Incorporación de Málaga a la Corona de Castilla', '2026-09-08': 'Virgen de la Victoria',
   '2027-08-19': 'Incorporación de Málaga a la Corona de Castilla', '2027-09-08': 'Virgen de la Victoria'
 };
+/* Provincias de cada comunidad y fiestas locales de su capital (2026 y 2027), según BOJA, BOPA, BOC, BOCYL, DOG, DOGV, BOPV y
+   ayuntamientos. «(prevista)»: aún sin publicación oficial definitiva; se marca la fecha de siempre. */
+window.DATA.prov = {
+  AN: [['AL', 'Almería'], ['CA', 'Cádiz'], ['CO', 'Córdoba'], ['GR', 'Granada'], ['H', 'Huelva'], ['J', 'Jaén'], ['MA', 'Málaga'], ['SE', 'Sevilla']],
+  AR: [['HU', 'Huesca'], ['TE', 'Teruel'], ['Z', 'Zaragoza']],
+  AS: [['O', 'Asturias (Oviedo)']],
+  IB: [['PM', 'Illes Balears (Palma)']],
+  CN: [['GC', 'Las Palmas'], ['TF', 'Santa Cruz de Tenerife']],
+  CB: [['S', 'Cantabria (Santander)']],
+  CM: [['AB', 'Albacete'], ['CR', 'Ciudad Real'], ['CU', 'Cuenca'], ['GU', 'Guadalajara'], ['TO', 'Toledo']],
+  CL: [['AV', 'Ávila'], ['BU', 'Burgos'], ['LE', 'León'], ['P', 'Palencia'], ['SA', 'Salamanca'], ['SG', 'Segovia'], ['SO', 'Soria'], ['VA', 'Valladolid'], ['ZA', 'Zamora']],
+  CT: [['B', 'Barcelona'], ['GI', 'Girona'], ['L', 'Lleida'], ['T', 'Tarragona']],
+  EX: [['BA', 'Badajoz'], ['CC', 'Cáceres']],
+  GA: [['C', 'A Coruña'], ['LU', 'Lugo'], ['OR', 'Ourense'], ['PO', 'Pontevedra']],
+  MD: [['M', 'Madrid']],
+  MC: [['MU', 'Murcia']],
+  NC: [['NA', 'Navarra (Pamplona)']],
+  PV: [['VI', 'Álava (Vitoria-Gasteiz)'], ['SS', 'Gipuzkoa (Donostia)'], ['BI', 'Bizkaia (Bilbao)']],
+  RI: [['LO', 'La Rioja (Logroño)']],
+  VC: [['A', 'Alicante'], ['CS', 'Castellón'], ['V', 'Valencia']],
+  CE: [['CE', 'Ceuta']],
+  ML: [['ML', 'Melilla']]
+};
+(function () {
+  const L = {
+    AL: ['2026-06-24|San Juan Bautista', '2026-08-29|Virgen del Mar', '2027-06-24|San Juan Bautista', '2027-08-28|Virgen del Mar'],
+    CA: ['2026-02-16|Lunes de Carnaval', '2026-10-07|Virgen del Rosario', '2027-02-08|Lunes de Carnaval', '2027-10-07|Virgen del Rosario'],
+    CO: ['2026-09-07|Virgen de la Fuensanta', '2026-10-24|San Rafael', '2027-09-08|Virgen de la Fuensanta', '2027-10-25|San Rafael (traslado)'],
+    GR: ['2026-01-02|Día de la Toma', '2026-06-04|Corpus Christi', '2027-05-03|Día de la Cruz', '2027-05-27|Corpus Christi'],
+    H: ['2026-08-03|Fiestas Colombinas', '2026-09-08|Virgen de la Cinta', '2027-08-03|Fiestas Colombinas', '2027-09-08|Virgen de la Cinta'],
+    J: ['2026-06-11|Virgen de la Capilla', '2026-10-18|Feria de San Lucas', '2027-06-11|Virgen de la Capilla', '2027-10-18|Feria de San Lucas'],
+    MA: ['2026-08-19|Incorporación de Málaga a la Corona de Castilla', '2026-09-08|Virgen de la Victoria', '2027-08-19|Incorporación de Málaga a la Corona de Castilla', '2027-09-08|Virgen de la Victoria'],
+    SE: ['2026-04-22|Miércoles de Feria', '2026-06-04|Corpus Christi', '2027-04-14|Miércoles de Feria', '2027-05-27|Corpus Christi'],
+    HU: ['2026-01-22|San Vicente', '2026-08-10|San Lorenzo', '2027-01-22|San Vicente', '2027-08-10|San Lorenzo'],
+    TE: ['2026-04-07|Sermón de las Tortillas', '2026-07-14|La Vaquilla', '2027-03-30|Sermón de las Tortillas', '2027-07-12|Lunes de la Vaquilla'],
+    Z: ['2026-01-29|San Valero', '2026-03-05|Cincomarzada', '2027-01-29|San Valero', '2027-03-05|Cincomarzada'],
+    O: ['2026-05-26|Martes de Campo', '2026-09-21|San Mateo', '2027-05-18|Martes de Campo', '2027-09-21|San Mateo'],
+    PM: ['2026-01-20|Sant Sebastià', '2026-06-24|Sant Joan', '2027-01-20|Sant Sebastià', '2027-06-24|Sant Joan'],
+    GC: ['2026-02-17|Martes de Carnaval', '2026-06-24|Fundación de la ciudad', '2027-02-09|Martes de Carnaval', '2027-06-24|Fundación de la ciudad'],
+    TF: ['2026-02-02|Virgen de la Candelaria', '2026-02-17|Martes de Carnaval', '2027-02-23|Martes de Carnaval', '2027-05-03|Día de la Cruz'],
+    S: ['2026-05-25|Virgen del Mar', '2026-07-25|Santiago Apóstol', '2027-05-17|Virgen del Mar', '2027-08-30|Santos Mártires'],
+    AB: ['2026-06-24|San Juan', '2026-09-08|Virgen de los Llanos', '2027-06-24|San Juan', '2027-09-08|Virgen de los Llanos'],
+    CR: ['2026-05-25|Alarcos', '2026-08-22|Octava de la Virgen del Prado', '2027-05-17|Alarcos', '2027-07-31|La Pandorga'],
+    CU: ['2026-06-01|Virgen de la Luz', '2026-09-21|San Mateo', '2027-06-01|Virgen de la Luz (prevista)', '2027-09-21|San Mateo (prevista)'],
+    GU: ['2026-09-08|Virgen de la Antigua', '2026-09-18|Ferias', '2027-09-08|Virgen de la Antigua', '2027-09-17|Ferias'],
+    TO: ['2026-01-23|San Ildefonso', '2026-11-26|Sustitución del Lunes de Pascua', '2027-03-19|San José', '2027-03-29|Lunes de Pascua'],
+    AV: ['2026-05-02|San Segundo', '2026-10-15|Santa Teresa', '2027-05-03|San Segundo', '2027-10-15|Santa Teresa'],
+    BU: ['2026-06-12|Curpillos', '2026-06-29|San Pedro y San Pablo', '2027-06-04|Curpillos (prevista)', '2027-06-29|San Pedro y San Pablo (prevista)'],
+    LE: ['2026-06-24|San Juan', '2026-10-05|San Froilán', '2027-06-24|San Juan', '2027-10-05|San Froilán'],
+    P: ['2026-02-02|Virgen de la Calle', '2026-09-02|San Antolín', '2027-02-02|Virgen de la Calle', '2027-09-02|San Antolín'],
+    SA: ['2026-06-12|San Juan de Sahagún', '2026-09-08|Virgen de la Vega', '2027-06-12|San Juan de Sahagún', '2027-09-08|Virgen de la Vega'],
+    SG: ['2026-06-29|San Pedro', '2026-10-26|San Frutos', '2027-06-29|San Pedro', '2027-10-25|San Frutos'],
+    SO: ['2026-06-25|Jueves La Saca', '2026-10-02|San Saturio', '2027-06-24|San Juan', '2027-10-02|San Saturio'],
+    VA: ['2026-05-13|San Pedro Regalado', '2026-09-08|Virgen de San Lorenzo', '2027-05-13|San Pedro Regalado', '2027-09-08|Virgen de San Lorenzo'],
+    ZA: ['2026-05-25|La Hiniesta', '2026-06-29|San Pedro', '2027-05-17|La Hiniesta', '2027-06-29|San Pedro'],
+    B: ['2026-05-25|Segunda Pascua', '2026-09-24|La Mercè', '2027-05-17|Segunda Pascua', '2027-09-24|La Mercè'],
+    GI: ['2026-07-25|Sant Jaume', '2026-10-29|Sant Narcís', '2027-07-26|Sant Jaume', '2027-10-29|Sant Narcís'],
+    L: ['2026-05-11|Sant Anastasi', '2026-09-29|Sant Miquel', '2027-05-11|Sant Anastasi', '2027-09-29|Sant Miquel'],
+    T: ['2026-08-19|Sant Magí', '2026-09-23|Santa Tecla', '2027-08-19|Sant Magí (prevista)', '2027-09-23|Santa Tecla (prevista)'],
+    BA: ['2026-02-17|Martes de Carnaval', '2026-06-24|San Juan', '2027-02-09|Martes de Carnaval', '2027-06-24|San Juan'],
+    CC: ['2026-04-23|San Jorge', '2026-05-29|Feria de San Fernando', '2027-04-23|San Jorge', '2027-05-28|Feria de San Fernando'],
+    C: ['2026-02-17|Martes de Carnaval', '2026-10-07|Virgen del Rosario', '2027-02-09|Martes de Carnaval', '2027-06-24|San Juan'],
+    LU: ['2026-02-17|Martes de Carnaval', '2026-10-05|San Froilán', '2027-02-09|Martes de Carnaval', '2027-10-05|San Froilán'],
+    OR: ['2026-02-17|Martes de Carnaval', '2026-11-11|San Martiño', '2027-02-09|Martes de Carnaval', '2027-11-11|San Martiño'],
+    PO: ['2026-02-18|Miércoles de Ceniza', '2026-07-11|San Benito', '2027-02-10|Miércoles de Ceniza', '2027-03-29|San Cibrán'],
+    M: ['2026-05-15|San Isidro', '2026-11-09|Virgen de la Almudena', '2027-05-15|San Isidro', '2027-11-09|Virgen de la Almudena'],
+    MU: ['2026-04-07|Bando de la Huerta', '2026-09-15|Romería de la Fuensanta', '2027-03-30|Bando de la Huerta', '2027-09-14|Romería de la Fuensanta'],
+    NA: ['2026-07-07|San Fermín', '2026-11-30|San Saturnino (traslado)', '2027-11-29|San Saturnino', '2027-12-03|San Francisco Javier'],
+    VI: ['2026-04-28|San Prudencio', '2026-08-05|Virgen Blanca', '2027-04-28|San Prudencio', '2027-08-05|Virgen Blanca'],
+    SS: ['2026-01-20|San Sebastián', '2026-07-31|San Ignacio de Loyola', '2027-01-20|San Sebastián', '2027-07-31|San Ignacio de Loyola'],
+    BI: ['2026-07-31|San Ignacio de Loyola', '2026-08-21|Viernes de Semana Grande', '2027-07-31|San Ignacio de Loyola', '2027-08-27|Viernes de Semana Grande'],
+    LO: ['2026-06-11|San Bernabé', '2026-09-21|San Mateo', '2027-06-11|San Bernabé', '2027-09-21|San Mateo'],
+    A: ['2026-04-16|Santa Faz', '2026-06-23|Hogueras de San Juan', '2027-04-08|Santa Faz', '2027-06-24|Hogueras de San Juan'],
+    CS: ['2026-03-09|Lunes de la Magdalena', '2026-06-29|San Pedro', '2027-03-01|Lunes de la Magdalena', '2027-06-29|San Pedro'],
+    V: ['2026-01-22|San Vicente Mártir', '2026-04-13|San Vicente Ferrer', '2027-01-22|San Vicente Mártir', '2027-04-05|San Vicente Ferrer'],
+    CE: ['2026-03-20|Eid Fitr', '2026-05-27|Eid Adha', '2027-03-10|Eid Fitr', '2027-09-02|Día de Ceuta'],
+    ML: ['2026-05-27|Eid Adha', '2026-09-08|Virgen de la Victoria', '2027-09-08|Virgen de la Victoria', '2027-09-17|Día de Melilla']
+  };
+  window.DATA.locales = {};
+  Object.entries(L).forEach(([p, rows]) => { const o = window.DATA.locales[p] = {}; rows.forEach(r => { const [k, n] = r.split('|'); o[k] = n; }); });
+})();
+
+/* Android: festivos.json de la web (se actualiza subiendo solo ese archivo a GitHub) */
+window.FEST_REMOTE = 'https://egroj84.github.io/mi-turno/festivos.json';

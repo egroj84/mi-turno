@@ -1,5 +1,5 @@
 {
- "nota": "Calendarios oficiales de fiestas. Para añadir un año nuevo (p. ej. 2028) cuando se publique, copia el formato: \"MM-DD|Nombre|CCAA\" (ALL = toda España, AN = Andalucía...). localMalaga: fiestas locales de Málaga capital.",
+ "nota": "Calendarios oficiales de fiestas. Año nuevo (p. ej. 2028): copia el formato \"MM-DD|Nombre|CCAA\" (ALL = toda España, AN = Andalucía...). Fiestas locales de la capital de cada provincia en \"locales\": {\"MA\": {\"2028-08-19\": \"Nombre\"}} (códigos de provincia en data.js, DATA.prov).",
  "festivos": {
   "2026": [
    "01-01|Año Nuevo|ALL",
@@ -83,5 +83,6 @@
   "2026-09-08": "Virgen de la Victoria",
   "2027-08-19": "Incorporación de Málaga a la Corona de Castilla",
   "2027-09-08": "Virgen de la Victoria"
- }
+ },
+ "locales": {}
 }

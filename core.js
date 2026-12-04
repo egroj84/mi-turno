@@ -28,7 +28,7 @@
   const defaults = () => ({
     v: 1,
     settings: {
-      lang: 'es', ccaa: 'AN', localHolidays: Object.keys((root.DATA || {}).localMalaga || {}), lhMalaga: true, level: 'vig',
+      lang: 'es', ccaa: 'AN', prov: 'MA', localHolidays: [], level: 'vig',
       custom: { base: 0, pel: 0, transp: 0, vest: 0 },
       quinquenios: 0, trienios: 0, otros: 0,
       prorrata: false, contratoTemporal: false, irpf: 10,
@@ -89,6 +89,7 @@
         state.schedules = state.schedules.filter(x => !gone.has(x.id));
         Object.values(state.days).forEach(d => { if (d.s) d.s = d.s.filter(id => !gone.has(id)); if (d.col === 'violeta') delete d.col; if (d.t === 'HSD') d.t = 'L'; });
         state.settings.pin = null; state.settings.bio = false;
+        { const st = state.settings, P = (root.DATA || {}).prov || {}; const ok = (P[st.ccaa] || []).some(([k]) => k === st.prov); if (!ok) st.prov = st.ccaa === 'AN' ? 'MA' : ((P[st.ccaa] || [])[0] || [''])[0]; }   // provincia (fiestas locales de su capital) state.settings.level = 'vig';   // única categoría: Vigilante de Seguridad (tabla del convenio)
         if (!state.settings.migFO) {   // v3.9: estado Formación (FO, computa 5 h), una sola vez
           state.settings.migFO = true; const st = state.settings; st.customStates = st.customStates || [];
           if (!st.customStates.some(c => c.code === 'FO')) { st.customStates.push({ id: 'FO', code: 'FO', name: 'Formación', color: '#e3d6fa', suma: true }); st.stateHours.FO = 5; st.importMap.FO = 'FO'; }
@@ -157,18 +158,29 @@
 
   /* ---------- festivos ---------- */
   const hcache = {};
+  function provName(p) { for (const ps of Object.values(D.prov || {})) for (const [k, n] of ps) if (k === p) return n.replace(/^.*\((.*)\)$/, '$1'); return ''; }
+  // Fiestas locales de la capital de la provincia elegida. Años sin datos: se repiten las de fecha fija del último año conocido, como «prevista».
+  const MOVIBLE = /carnaval|ceniza|corpus|pascua|feria|traslado|sustituci|eid|curpillos|bando|tortillas|vaquilla|magdalena|campo|santa faz|alarcos|hiniesta|cruz|saca|toma|colombinas|mártires|semana grande|saturnino/i;
+  function localesOf(prov, year) {
+    const L = (D.locales || {})[prov] || {}, out = {};
+    Object.entries(L).forEach(([k, n]) => { if (k.startsWith(year + '-')) out[k] = n; });
+    if (Object.keys(out).length) return out;
+    const years = Object.keys(L).map(k => +k.slice(0, 4)), last = years.length ? Math.max(...years) : 0;
+    if (!last || year < last) return out;
+    Object.entries(L).forEach(([k, n]) => { if (k.startsWith(last + '-') && !MOVIBLE.test(n)) out[year + k.slice(4)] = n.replace(/ \(prevista\)$/, '') + ' (prevista)'; });
+    return out;
+  }
   function holidays(year) {
-    const cc = state.settings.ccaa, ck = year + cc + state.settings.localHolidays.join(',');
+    const cc = state.settings.ccaa, pv = state.settings.prov || '', ex = state.settings.extraHol || [], ck = year + cc + pv + ex.join(',');
     if (hcache[ck]) return hcache[ck];
     const map = {};
     (D.festivos[year] || fixedFestivos(year)).forEach(row => {
       const [md, name, who] = row.split('|');
       if (who === 'ALL' || who.split(' ').includes(cc)) map[year + '-' + md] = name;
     });
-    state.settings.localHolidays.forEach(k => { if (k.startsWith(year + '-')) map[k] = (root.DATA.localMalaga || {})[k] ? 'Fiesta local de Málaga · ' + root.DATA.localMalaga[k] : 'Festivo local'; });
-    if (state.settings.lhMalaga && !Object.keys(root.DATA.localMalaga || {}).some(k => k.startsWith(year + '-'))) {   // Málaga: 19 ago y 8 sep, previstos
-      [['08-19', 'Incorporación de Málaga a la Corona de Castilla'], ['09-08', 'Virgen de la Victoria']].forEach(([md, n]) => { const k = year + '-' + md; if (!(state.settings.lhRemoved || []).includes(k)) map[k] = 'Fiesta local de Málaga · ' + n + ' (prevista)'; });
-    }
+    const cap = provName(pv);
+    Object.entries(localesOf(pv, year)).forEach(([k, n]) => { if (!map[k]) map[k] = 'Fiesta local de ' + cap + ' · ' + n; });
+    ex.forEach(r => { const [k, n] = r.split('|'); if (k && k.startsWith(year + '-')) map[k] = n || 'Festivo local'; });   // añadidos por el usuario
     return (hcache[ck] = map);
   }
   // Años sin calendario publicado: sólo los festivos fijos comunes.
@@ -198,12 +210,15 @@
   function mergeFest(j) {
     if (!j || typeof j !== 'object') return;
     Object.entries(j.festivos || {}).forEach(([y, rows]) => { if (Array.isArray(rows) && rows.length) D.festivos[y] = rows; });
-    Object.assign(D.localMalaga = D.localMalaga || {}, j.localMalaga || {});
-    const st = state.settings; if (st && st.lhMalaga) Object.keys(j.localMalaga || {}).forEach(k => { if (!st.localHolidays.includes(k) && !(st.lhRemoved || []).includes(k)) st.localHolidays.push(k); });
+    D.locales = D.locales || {};
+    Object.assign(D.locales.MA = D.locales.MA || {}, j.localMalaga || {});   // formato antiguo (solo Málaga)
+    Object.entries(j.locales || {}).forEach(([p, o]) => { if (o && typeof o === 'object') Object.assign(D.locales[p] = D.locales[p] || {}, o); });
     clearHolidayCache();
   }
   try { mergeFest(JSON.parse(localStorage.getItem('miturno.fest') || 'null')); } catch (e) { }
-  if (typeof fetch === 'function' && location.protocol === 'https:') setTimeout(() => fetch('festivos.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+  // En la APK de Android se lee el festivos.json de la web (GitHub Pages) si FEST_REMOTE tiene la dirección; si no, el que lleva dentro
+  const FEST_URL = (location.hostname === 'appassets.androidplatform.net' && root.FEST_REMOTE) ? root.FEST_REMOTE : 'festivos.json';
+  if (typeof fetch === 'function' && location.protocol === 'https:') setTimeout(() => fetch(FEST_URL, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     if (!j) return; localStorage.setItem('miturno.fest', JSON.stringify(j)); mergeFest(j); if (root.UI && root.UI.render) root.UI.render();
   }).catch(() => { }), 2500);
   const isHoliday = k => !!holidays(+k.slice(0, 4))[k];
@@ -445,6 +460,7 @@
   }
 
   root.Core = {
+    localesOf, provName,
     load, save, get, onChange, replaceState, defaults, schedHours, segments, dayCode, schedCode, dayRole, dayColor, ROLE_BAND, shiftCode: dayCode0, TYPES, stateList, stateCredit, applyStates, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
     schedComp, fmtNum, pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
     holidays, isHoliday, holidayName, clearHolidayCache, isWeekendOrHoliday,

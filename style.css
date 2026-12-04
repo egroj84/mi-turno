@@ -351,3 +351,14 @@ html[data-season=halloween] .top h1::after{content:"🎃"}
 /* Estado que se suma al turno (FO…): etiqueta pequeña debajo del código */
 .cell .xst{display:flex;gap:2px;justify-content:center;margin-top:1px}
 .cell .xst b{font-size:9.5px;font-weight:800;line-height:1;padding:2px 4px;border-radius:5px;color:#1d1c22;box-shadow:0 0 0 1px rgba(255,255,255,.7)}
+
+/* Ajustes ordenados por secciones (título fuera de la tarjeta, como en iOS) */
+.sset{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 8px 6px;font:600 12.5px system-ui;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.sset:first-child{margin-top:6px}
+.sset+.card{margin-top:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.grid2>div{min-width:0}
+.grid2 label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid2 input{width:100%;box-sizing:border-box}
+.lhd summary{font-weight:600;padding:6px 0}
+.lhd[open] summary{margin-bottom:4px}
