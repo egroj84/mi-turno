@@ -37,10 +37,10 @@
       tip: '', role: 'vs',     // categoría en el cuadrante: 'vs' vigilante | 'je' jefe de equipo | 'insp' inspector (cada día se puede cambiar)
       diasDescanso: 97, horasJornada: 8,
       // Horas que cuenta cada estado (vacío = cálculo automático: IT 1.782/(días del año − 31)). Las vacaciones no computan: rebajan el cómputo del mes.
-      stateHours: { V: 0, P: 7.48, B: '', HS: 8, AP: 0, PNR: 0, L: 0 }, stateEdit: {}, customStates: [], hiddenStates: [], xmas: true,
+      stateHours: { V: 0, P: 7.48, B: '', HS: 8, AP: 0, PNR: 0, L: 0, FO: 5 }, stateEdit: {}, customStates: [{ id: 'FO', code: 'FO', name: 'Formación', color: '#e3d6fa', suma: true }], hiddenStates: [], xmas: true,
       importName: '', importClearBlank: true,
       // Código del cuadrante -> id de horario, o V (vacaciones), L (libre), P (permiso), B (baja), '-' (ignorar)
-      importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', PR: 'P', IT: 'B', BM: 'B', HS: 'HS', AP: 'AP', PNR: 'PNR', L: 'L' })   // BM (baja médica) = IT
+      importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', PR: 'P', IT: 'B', BM: 'B', HS: 'HS', AP: 'AP', PNR: 'PNR', FO: 'FO', L: 'L' })   // BM (baja médica) = IT
     },
     schedules: CUAD_TURNOS.map(([code, name, start, end, color]) => ({ id: sid(code), code, name, color, start, end, brk: 0, gun: false, lead: false })),
     days: {},      // 'YYYY-MM-DD' -> { s:[ids], t: clave de TYPES, bt:'enf'|'acc', c:'código del cuadrante', role:'vs'|'je'|'insp', col: color de la leyenda o 'sin' }
@@ -53,7 +53,8 @@
 
   const schedCode = name => (String(name || '').trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 3) || '?');
   // Código que se ve en el calendario: el del cuadrante si el día vino del PDF; si no, el de cada horario
-  function dayCode(k) { const d = state.days[k]; if (!d) return ''; if (d.t && TYPES[d.t]) return TYPES[d.t].code; if (d.c) return d.c; return (d.s || []).map(id => { const sc = state.schedules.find(x => x.id === id); return sc ? (sc.code || schedCode(sc.name)) : ''; }).filter(Boolean).join('/'); }
+  function dayCode(k) { const c = dayCode0(k), d = state.days[k] || {}; const x = (d.x || []).filter(id => TYPES[id]).map(id => TYPES[id].code); return x.length ? (c ? c + '+' : '') + x.join('+') : c; }
+  function dayCode0(k) { const d = state.days[k]; if (!d) return ''; if (d.t && TYPES[d.t]) return TYPES[d.t].code; if (d.c) return d.c; return (d.s || []).map(id => { const sc = state.schedules.find(x => x.id === id); return sc ? (sc.code || schedCode(sc.name)) : ''; }).filter(Boolean).join('/'); }
   function dayRole(k) { const d = state.days[k] || {}; return d.role || state.settings.role || 'vs'; }
   // Color de fondo del día: SOLO V, PR, PNR, HS, IT, jefe de equipo e inspector. Todo lo demás (cambios, fines de semana, festivos…) va sin fondo.
   function dayColor(k, sinRol) {   // sinRol: la app marca el rol con una franja arriba, no con relleno (el PDF sí rellena)
@@ -88,8 +89,13 @@
         state.schedules = state.schedules.filter(x => !gone.has(x.id));
         Object.values(state.days).forEach(d => { if (d.s) d.s = d.s.filter(id => !gone.has(id)); if (d.col === 'violeta') delete d.col; if (d.t === 'HSD') d.t = 'L'; });
         state.settings.pin = null; state.settings.bio = false;
-        if (!state.settings.lhMalaga) {   // v3.0: fiestas locales de Málaga capital puestas de serie (una sola vez)
-          state.settings.lhMalaga = true; const lm = Object.keys((root.DATA || {}).localMalaga || {});
+        if (!state.settings.migFO) {   // v3.9: estado Formación (FO, computa 5 h), una sola vez
+          state.settings.migFO = true; const st = state.settings; st.customStates = st.customStates || [];
+          if (!st.customStates.some(c => c.code === 'FO')) { st.customStates.push({ id: 'FO', code: 'FO', name: 'Formación', color: '#e3d6fa', suma: true }); st.stateHours.FO = 5; st.importMap.FO = 'FO'; }
+        }
+        { const fo = (state.settings.customStates || []).find(c => c.id === 'FO'); if (fo && !state.settings.migFOsuma) { fo.suma = true; state.settings.migFOsuma = true; } }   // FO se suma al turno
+        if (!state.settings.migMalaga) {   // fiestas locales de Málaga capital puestas de serie (una sola vez; antes no llegaba a quien ya usaba la app)
+          state.settings.migMalaga = true; state.settings.lhMalaga = true; const lm = Object.keys((root.DATA || {}).localMalaga || {});
           state.settings.localHolidays = Array.from(new Set((state.settings.localHolidays || []).concat(lm))).sort();
         }
         Object.values(state.days).forEach(d => { if (d.lead) { d.role = 'je'; delete d.lead; } });
@@ -109,7 +115,7 @@
       if (e.name) ty.name = e.name; if (e.code) ty.code = e.code;
       if (e.color === 'none') ty.col = ''; else if (e.color) { ty.col = 'x_' + k; COLORS[ty.col] = e.color; COLOR_NAMES[ty.col] = ty.name; }
     });
-    (st.customStates || []).forEach(c => { TYPES[c.id] = { code: c.code, name: c.name, col: c.color ? 'x_' + c.id : '', custom: true }; if (c.color) { COLORS['x_' + c.id] = c.color; COLOR_NAMES['x_' + c.id] = c.name; } });
+    (st.customStates || []).forEach(c => { TYPES[c.id] = { code: c.code, name: c.name, col: c.color ? 'x_' + c.id : '', custom: true, suma: !!c.suma }; if (c.color) { COLORS['x_' + c.id] = c.color; COLOR_NAMES['x_' + c.id] = c.name; } });
   }
   const stateList = () => Object.entries(TYPES).filter(([k]) => !((state.settings || {}).hiddenStates || []).includes(k));
   // Horas que computa un día con ese estado (fijas si se pusieron; si no, el cálculo automático)
@@ -284,6 +290,9 @@
       else if (r.t === 'HS') r.credit = +state.settings.horasJornada || 8;
     }
     if (r.t) { r.worked = 0; r.night = 0; r.wk = 0; r.nightPay = 0; r.gun = 0; r.lead = 0; r.nb = false; r.shifts = []; }
+    // Estados que se suman al turno del día (p. ej. FO Formación por la tarde en un día de mañana): sus horas se añaden
+    r.extra = (day.x || []).filter(id => TYPES[id]);
+    r.extra.forEach(id => { r.credit += stateCredit(id, y).h; });
     return r;
   }
 
@@ -434,7 +443,7 @@
   }
 
   root.Core = {
-    load, save, get, onChange, replaceState, defaults, schedHours, segments, dayCode, schedCode, dayRole, dayColor, ROLE_BAND, TYPES, stateList, stateCredit, applyStates, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
+    load, save, get, onChange, replaceState, defaults, schedHours, segments, dayCode, schedCode, dayRole, dayColor, ROLE_BAND, shiftCode: dayCode0, TYPES, stateList, stateCredit, applyStates, COLORS, COLOR_NAMES, ROLE_COLOR, CUAD_TURNOS, sid,
     schedComp, fmtNum, pad, key, keyOf, parseKey, addDays, dim, dowMon, hm, fmtH, money, r2, daysInYear,
     holidays, isHoliday, holidayName, clearHolidayCache, isWeekendOrHoliday,
     pay, antiguedad, schedById, shiftStats, dayInfo, monthStats, yearStats, carryOver, bajaMap, sickPct, payroll, finiquito, expiring, nextShift,

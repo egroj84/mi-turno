@@ -350,8 +350,10 @@
       if (!act.s.length && !act.t && !txt.trim()) act.t = 'L';          // casilla vacía en el PDF = descanso / libre
       if (!act.s.length && !act.t) continue;
       const prev = s.days[k] || {};
-      const day = { s: act.t ? [] : act.s };
-      if (act.t) day.t = act.t;
+      const sumaT = act.t && C.TYPES[act.t] && C.TYPES[act.t].suma && act.s.length;   // p. ej. «M FO»: el turno se queda y la formación se suma
+      const day = { s: act.t && !sumaT ? [] : act.s };
+      if (act.t && !sumaT) day.t = act.t;
+      if (sumaT) day.x = [act.t];
       const codes = act.code ? [act.code] : txt.split(/[\s\/+,;|]+/).map(x => norm(x).replace(/[^A-Z0-9]/g, '')).filter(x => x && !/^\d+$/.test(x) && S().settings.importMap[x] && C.schedById(S().settings.importMap[x]));
       if (day.s.length && codes.length) day.c = codes.join('/');      // se ve el código original del cuadrante (M1, T2, M/HS…)
       if (act.t === 'B') day.bt = 'enf';

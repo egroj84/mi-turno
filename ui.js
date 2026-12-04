@@ -135,7 +135,11 @@
     if (info.t) inner += `<span class="code">${esc(C.TYPES[info.t] ? C.TYPES[info.t].code : info.t)}</span>`;
     if (info.shifts.length && !info.t) {   // el código del turno va en una «pastilla» con el color del turno (en el estilo Mi Turno)
       const cs = info.shifts.map(x => x.sc.color), bgc = cs.length > 1 ? `linear-gradient(90deg,${cs.map((c, i) => `${c} ${i * 100 / cs.length}% ${(i + 1) * 100 / cs.length}%`).join(',')})` : cs[0];
-      inner += `<span class="code sc" style="--c:${bgc};--tc:${inkOn(cs[0])}">${esc(C.dayCode(k))}</span>`;
+      inner += `<span class="code sc" style="--c:${bgc};--tc:${inkOn(cs[0])}">${esc(C.shiftCode(k))}</span>`;
+    }
+    if (info.extra && info.extra.length) {   // estado que se suma al turno (FO…): etiqueta pequeña con su color
+      if (!info.shifts.length && !info.t) inner += `<span class="code">${esc(info.extra.map(id => C.TYPES[id].code).join('+'))}</span>`;
+      else inner += `<span class="xst">${info.extra.map(id => { const ty = C.TYPES[id]; return `<b style="background:${ty.col ? C.COLORS[ty.col] : 'var(--soft,#eee)'}">${esc(ty.code)}</b>`; }).join('')}</span>`;
     }
     const dd = S().days[k] || {};
     const col = C.dayColor(k, true);     // relleno solo para estados (V, PR, IT, HS, PNR); el rol va en una franja fina arriba
@@ -288,7 +292,8 @@
   function mondayOf(dt) { const r = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()); r.setDate(r.getDate() - C.dowMon(r)); return r; }
   function dayChips(k, info) {
     if (info.t) { const ty = C.TYPES[info.t], c = ty && ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty ? ty.code : info.t)}</span>`; }
-    return info.shifts.map(x => `<span class="wchip ${liveF && liveF(k, x.sc) ? 'live' : ''}" style="--c:${x.sc.color};--tc:${inkOn(x.sc.color)}">${esc(x.sc.code || '?')}</span>`).join('');
+    return info.shifts.map(x => `<span class="wchip ${liveF && liveF(k, x.sc) ? 'live' : ''}" style="--c:${x.sc.color};--tc:${inkOn(x.sc.color)}">${esc(x.sc.code || '?')}</span>`).join('')
+      + (info.extra || []).map(id => { const ty = C.TYPES[id], c = ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty.code)}</span>`; }).join('');
   }
   let liveF = null;
   function weekView(today) {
@@ -356,10 +361,11 @@
     big.forEach(s => h += dt('dtoggle', s.id, ids.includes(s.id), s.code, C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
     h += dt('dtype', 'L', day.t === 'L', 'L', 'Libre', 'var(--card)', 'var(--ink)', 'lib');
     S().schedules.filter(s => !big.includes(s)).forEach(s => h += dt('dtoggle', s.id, ids.includes(s.id), s.code || '?', C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
-    C.stateList().filter(([c]) => c !== 'L').forEach(([c, ty]) => h += dt('dtype', c, day.t === c, ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
+    C.stateList().filter(([c]) => c !== 'L').forEach(([c, ty]) => h += dt('dtype', c, day.t === c || (day.x || []).includes(c), ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
     h += `<button class="qt del" data-act="dclear" data-k="${k}"><b>⌫</b><span>${t('clear')}</span></button></div>`;
     h += `<label class="chk small" style="margin:-4px 0 8px;font-size:13px"><input type="checkbox" data-act="dadd" ${ui.add ? 'checked' : ''}> 2 turnos/día (tocar suma un segundo turno)</label>`;
     if (ids.length) h += `<div class="small muted" style="margin:0 0 8px">${ids.map(id => { const sc = S().schedules.find(x => x.id === id); return sc ? `<b>${esc(sc.code)}</b> ${esc(sc.name)} · ${C.schedHours(sc)}` : ''; }).join('<br>')}</div>`;
+    if ((day.x || []).length) h += `<div class="small muted" style="margin:-4px 0 8px">${day.x.filter(id => C.TYPES[id]).map(id => `+ <b>${esc(C.TYPES[id].code)}</b> ${esc(C.TYPES[id].name)} · suma ${C.fmtNum(C.stateCredit(id, +k.slice(0, 4)).h)} h al turno`).join('<br>')}</div>`;
     if (day.t === 'B') h += `<div class="seg"><button class="${(day.bt || 'enf') === 'enf' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="enf">Enfermedad</button><button class="${day.bt === 'acc' ? 'on' : ''}" data-act="dbt" data-k="${k}" data-id="acc">Accidente laboral</button></div><div class="small muted">Se cobra según el art. 51 del convenio (orientativo).</div>`;
     if (info.shifts.length) {
       const role = C.dayRole(k);
@@ -390,7 +396,7 @@
   function stateRows() {
     const y = new Date().getFullYear();
     return `<div class="slist">` + C.stateList().map(([k, ty]) => { const cr = C.stateCredit(k, y), c = ty.col ? tint(ty.col) : 'var(--soft,#eee)';
-      return `<button class="srow" data-act="stedit" data-id="${k}"><span class="wchip" style="--c:${c};--tc:${ty.col ? '#1d1c22' : 'var(--ink)'};min-width:46px;text-align:center">${esc(ty.code)}</span><span class="sinfo"><b>${esc(ty.name)}</b><span>${k === 'V' ? 'Estado · rebaja el cómputo del mes' : k === 'L' ? 'Estado · día libre' : 'Estado'}</span></span><span class="scomp">${C.fmtNum(cr.h)} h<small>${cr.auto ? 'automático' : 'computa'}</small></span></button>`; }).join('') + `</div>`;
+      return `<button class="srow" data-act="stedit" data-id="${k}"><span class="wchip" style="--c:${c};--tc:${ty.col ? '#1d1c22' : 'var(--ink)'};min-width:46px;text-align:center">${esc(ty.code)}</span><span class="sinfo"><b>${esc(ty.name)}</b><span>${k === 'V' ? 'Estado · rebaja el cómputo del mes' : k === 'L' ? 'Estado · día libre' : ty.suma ? 'Estado · se suma al turno del día' : 'Estado'}</span></span><span class="scomp">${C.fmtNum(cr.h)} h<small>${cr.auto ? 'automático' : 'computa'}</small></span></button>`; }).join('') + `</div>`;
   }
   const STATE_COLORS = [['oliva', '#e8edc2'], ['verde', '#d4f0d8'], ['amarillo', '#fff1a8'], ['rojo', '#f9cfcf'], ['cian', '#cfeef4'], ['violeta', '#e3d6fa'], ['naranja', '#ffdbb8'], ['gris', '#dfe3e8'], ['', '#fde2f0'], ['', '#e6e0d4']];
   function editState(id) {
@@ -401,6 +407,7 @@
       <div class="row"><div style="flex:2"><label>Nombre</label><input id="stn" value="${esc(base.name)}" placeholder="Ej. Formación"></div><div style="flex:1"><label>Código</label><input id="stc" value="${esc(base.code)}" maxlength="4" placeholder="FO" style="text-transform:uppercase"></div></div>
       <label>Color</label><div class="swatches">${['none'].concat(STATE_COLORS.map(x => x[1])).map(hx => `<button class="sw ${hx === 'none' ? (curHex ? '' : 'on') : (curHex.toLowerCase() === hx ? 'on' : '')}" data-act="stcol" data-id="${hx}" style="${hx === 'none' ? '' : 'background:' + hx}">${hx === 'none' ? '∅' : ''}</button>`).join('')}</div>
       ${fixedH ? `<p class="small muted" style="margin-top:10px">${id === 'V' ? 'Las vacaciones computan 0 h y rebajan el cómputo del mes (162 / 31 por día).' : 'El día libre computa 0 h.'}</p>` : `<label>Computa (horas al día)</label><input id="sth" type="text" inputmode="decimal" value="${shv === '' || shv === undefined || shv === null ? '' : C.fmtNum(+shv)}" placeholder="${id && cr.auto ? 'automático: ' + C.fmtNum(cr.h) : '0'}">${id === 'B' || id === 'P' || id === 'HS' ? '<div class="small muted" style="margin-top:4px">Déjalo vacío para que lo calcule la app.</div>' : ''}`}
+      ${!id || (C.TYPES[id] && C.TYPES[id].custom) ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="stsuma" ${base.suma ? 'checked' : ''}> Se suma al turno del día (no lo sustituye). Ej.: formación por la tarde en un día de mañana.</label>` : ''}
       <div class="row" style="margin-top:14px"><button class="btn block" data-act="stsave" data-id="${id || ''}">${t('save')}</button></div>
       ${id && id !== 'L' ? `<button class="btn warn block" style="margin-top:8px" data-act="stdel" data-id="${id}">Eliminar estado</button>` : ''}`, sh => { sh.dataset.col = curHex || 'none'; });
   }
@@ -529,7 +536,7 @@
         st.customStates = st.customStates || [];
         let c = st.customStates.find(x => x.id === id);
         if (!c) { c = { id: 'S' + Date.now().toString(36).toUpperCase() }; st.customStates.push(c); }
-        Object.assign(c, { name, code, color: col === 'none' ? '' : col });
+        Object.assign(c, { name, code, color: col === 'none' ? '' : col, suma: !!($('#stsuma') && $('#stsuma').checked) });
         st.stateHours[c.id] = hv === '' || hv === null ? 0 : (+hv || 0);
         st.importMap[code] = c.id;
       }
@@ -555,7 +562,9 @@
       if (i >= 0) d.s.splice(i, 1); else if (ui.add) d.s.push(id); else d.s = [id];   // tocar = poner ese turno; con «2 turnos/día» se suma
       d.t = null; delete d.bt; }); reopenDay(); },
     dadd: el => { ui.add = el.checked; },
-    dtype: el => { setDay(el.dataset.k, d => { if (d.t === el.dataset.id) { d.t = null; delete d.bt; } else { d.t = el.dataset.id; if (d.t === 'B') d.bt = d.bt || 'enf'; else delete d.bt; d.s = []; } }); reopenDay(); },
+    dtype: el => { setDay(el.dataset.k, d => { const id = el.dataset.id;
+      if (C.TYPES[id] && C.TYPES[id].suma && (d.s || []).length && !d.t) { d.x = d.x || []; const i = d.x.indexOf(id); if (i >= 0) d.x.splice(i, 1); else d.x.push(id); if (!d.x.length) delete d.x; return; }   // se suma al turno
+      if (d.t === id) { d.t = null; delete d.bt; } else { d.t = id; if (d.t === 'B') d.bt = d.bt || 'enf'; else delete d.bt; d.s = []; delete d.x; } }); reopenDay(); },
     drole: el => { const k = el.dataset.k, s = S(), d = s.days[k]; if (!d) return; if (el.dataset.id === (s.settings.role || 'vs')) delete d.role; else d.role = el.dataset.id; C.save(true); reopenDay(); },
     dbt: el => { setDay(el.dataset.k, d => d.bt = el.dataset.id); reopenDay(); },
     dclear: el => { const s = S(); delete s.days[el.dataset.k]; C.save(); reopenDay(); },
@@ -596,7 +605,8 @@
     setDay(k, d => {
       const q = ui.quick;
       if (q === 'X') { delete d.s; d.t = null; delete d.bt; return; }
-      if (C.TYPES[q]) { if (d.t === q) { d.t = null; d.s = []; delete d.bt; return; } d.s = []; d.t = q; if (q === 'B') d.bt = d.bt || 'enf'; else delete d.bt; return; }
+      if (C.TYPES[q] && C.TYPES[q].suma && (d.s || []).length && !d.t) { d.x = d.x || []; const i = d.x.indexOf(q); if (i >= 0) d.x.splice(i, 1); else d.x.push(q); if (!d.x.length) delete d.x; return; }   // se suma al turno
+      if (C.TYPES[q]) { delete d.x; if (d.t === q) { d.t = null; d.s = []; delete d.bt; return; } d.s = []; d.t = q; if (q === 'B') d.bt = d.bt || 'enf'; else delete d.bt; return; }
       if (!add && !d.t && d.s && d.s.length === 1 && d.s[0] === q) { d.s = []; return; }   // tocar otra vez el mismo turno lo quita
       d.t = null; delete d.bt; d.s = d.s || [];
       if (add) { if (!d.s.includes(q)) d.s.push(q); } else d.s = [q];
