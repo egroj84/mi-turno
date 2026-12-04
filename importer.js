@@ -239,15 +239,17 @@
     const allTxt = toks.map(t => t.n).join(' ');
     const v1 = /DESCRIPCION DEL SERVICIO/.test(allTxt) || (/CPTO/.test(allTxt) && /DIAS MES/.test(allTxt));
     const tcol = n => !v1 ? n : (n === 'violeta' ? 'naranja' : '');
+    // En el modelo antiguo se ignora el encabezado de arriba (tabla de horarios M, A, T1, B, HS1, PR 5,23…): no cambia turnos ni horas
+    const legendUse = v1 ? {} : legend;
     (cands || []).forEach(c => { c.colors = {}; Object.entries(c.pos || {}).forEach(([d, p]) => { const n = tcol(colorName(bgAt(p.x, p.y, p.rx, p.ry))); if (n) c.colors[d] = n; });
       if (c.vacRow) { c.vacRow.colors = {}; Object.entries(c.vacRow.pos || {}).forEach(([d, p]) => { const n = tcol(colorName(bgAt(p.x, p.y, p.rx, p.ry))); if (n) c.vacRow.colors[d] = n; }); } });
     // En el modelo antiguo sobran filas sin turnos (renglones vacíos numerados)
-    if (v1 && cands && cands.length) { const withCodes = cands.filter(c => Object.values(c.cells || {}).some(x => /[A-Z]/i.test(x || ''))); if (withCodes.length) cands = withCodes; }
-    if (!layout || !cands.length) return { ok: false, month, year, toks, legend };
+    if (v1 && cands && cands.length) { const withCodes = cands.filter(c => (c.label || '').trim() && Object.values(c.cells || {}).some(x => /[A-Z]/i.test(x || ''))); if (withCodes.length) cands = withCodes; }
+    if (!layout || !cands.length) return { ok: false, month, year, toks, legend: legendUse };
     const name = norm(S().settings.importName);
     let pick = 0;
     if (name) { const i = cands.findIndex(c => norm(c.label).includes(name) || name.includes(norm(c.label)) && c.label); if (i >= 0) pick = i; }
-    return { ok: true, month, year, n: layout.n, axis: layout.axis, cands, pick, toks, legend, v1 };
+    return { ok: true, month, year, n: layout.n, axis: layout.axis, cands, pick, toks, legend: legendUse, v1 };
   }
 
   /* ---------- 4. Traducir códigos ---------- */

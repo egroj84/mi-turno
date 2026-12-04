@@ -40,7 +40,7 @@
       stateHours: { V: 0, P: 7.48, B: '', HS: 8, AP: 0, PNR: 0, L: 0 }, stateEdit: {}, customStates: [], hiddenStates: [], xmas: true,
       importName: '', importClearBlank: true,
       // Código del cuadrante -> id de horario, o V (vacaciones), L (libre), P (permiso), B (baja), '-' (ignorar)
-      importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', PR: 'P', IT: 'B', HS: 'HS', AP: 'AP', PNR: 'PNR', L: 'L' })
+      importMap: Object.assign(Object.fromEntries(CUAD_TURNOS.map(t => [t[0].replace(/[^A-Z0-9]/g, ''), sid(t[0])])), { V: 'V', PR: 'P', IT: 'B', BM: 'B', HS: 'HS', AP: 'AP', PNR: 'PNR', L: 'L' })   // BM (baja médica) = IT
     },
     schedules: CUAD_TURNOS.map(([code, name, start, end, color]) => ({ id: sid(code), code, name, color, start, end, brk: 0, gun: false, lead: false })),
     days: {},      // 'YYYY-MM-DD' -> { s:[ids], t: clave de TYPES, bt:'enf'|'acc', c:'código del cuadrante', role:'vs'|'je'|'insp', col: color de la leyenda o 'sin' }
