@@ -158,13 +158,46 @@
       if (who === 'ALL' || who.split(' ').includes(cc)) map[year + '-' + md] = name;
     });
     state.settings.localHolidays.forEach(k => { if (k.startsWith(year + '-')) map[k] = (root.DATA.localMalaga || {})[k] ? 'Fiesta local de Málaga · ' + root.DATA.localMalaga[k] : 'Festivo local'; });
+    if (state.settings.lhMalaga && !Object.keys(root.DATA.localMalaga || {}).some(k => k.startsWith(year + '-'))) {   // Málaga: 19 ago y 8 sep, previstos
+      [['08-19', 'Incorporación de Málaga a la Corona de Castilla'], ['09-08', 'Virgen de la Victoria']].forEach(([md, n]) => { const k = year + '-' + md; if (!(state.settings.lhRemoved || []).includes(k)) map[k] = 'Fiesta local de Málaga · ' + n + ' (prevista)'; });
+    }
     return (hcache[ck] = map);
   }
   // Años sin calendario publicado: sólo los festivos fijos comunes.
-  function fixedFestivos(y) {
-    return ['01-01|Año Nuevo|ALL', '01-06|Epifanía del Señor|ALL', '05-01|Fiesta del Trabajo|ALL', '08-15|Asunción de la Virgen|ALL', '10-12|Fiesta Nacional de España|ALL',
-      '11-01|Todos los Santos|ALL', '12-06|Día de la Constitución|ALL', '12-08|Inmaculada Concepción|ALL', '12-25|Natividad del Señor|ALL'];
+  // Años sin calendario oficial cargado: festivos PREVISTOS con las reglas de siempre (se sustituyen solos por los oficiales
+  // cuando están en data.js o en festivos.json). Nacionales fijos + Jueves/Viernes Santo + Día de Andalucía, y en Andalucía
+  // los que caen en domingo se trasladan al lunes, como hace cada año la Junta.
+  function easterDate(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
   }
+  function fixedFestivos(y) {
+    const md = dt => pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()), P = ' (previsto)';
+    const e = easterDate(y), js = new Date(e), vs = new Date(e); js.setDate(e.getDate() - 3); vs.setDate(e.getDate() - 2);
+    const JS = 'AN AR AS IB CN CB CM CL EX GA MD MC NC PV RI CE ML';
+    const rows = [['01-01', 'Año Nuevo', 'ALL'], ['01-06', 'Epifanía del Señor', 'ALL'], ['02-28', 'Día de Andalucía', 'AN'], [md(js), 'Jueves Santo', JS], [md(vs), 'Viernes Santo', 'ALL'],
+      ['05-01', 'Fiesta del Trabajo', 'ALL'], ['08-15', 'Asunción de la Virgen', 'ALL'], ['10-12', 'Fiesta Nacional de España', 'ALL'], ['11-01', 'Todos los Santos', 'ALL'],
+      ['12-06', 'Día de la Constitución Española', 'ALL'], ['12-08', 'Inmaculada Concepción', 'ALL'], ['12-25', 'Natividad del Señor', 'ALL']];
+    const out = rows.map(r => r[0] + '|' + r[1] + P + '|' + r[2]);
+    rows.forEach(([mmdd, name, who]) => {   // Andalucía traslada al lunes las fiestas que caen en domingo
+      const dt = new Date(y, +mmdd.slice(0, 2) - 1, +mmdd.slice(3));
+      if (dt.getDay() === 0 && (who === 'ALL' || who.split(' ').includes('AN'))) { dt.setDate(dt.getDate() + 1); out.push(md(dt) + '|' + name + ' (traslado, previsto)|AN'); }
+    });
+    return out;
+  }
+  // Calendarios oficiales nuevos sin actualizar la app: se leen de festivos.json (junto a index.html) si existe, y se guardan para usarlos sin conexión
+  function mergeFest(j) {
+    if (!j || typeof j !== 'object') return;
+    Object.entries(j.festivos || {}).forEach(([y, rows]) => { if (Array.isArray(rows) && rows.length) D.festivos[y] = rows; });
+    Object.assign(D.localMalaga = D.localMalaga || {}, j.localMalaga || {});
+    const st = state.settings; if (st && st.lhMalaga) Object.keys(j.localMalaga || {}).forEach(k => { if (!st.localHolidays.includes(k) && !(st.lhRemoved || []).includes(k)) st.localHolidays.push(k); });
+    clearHolidayCache();
+  }
+  try { mergeFest(JSON.parse(localStorage.getItem('miturno.fest') || 'null')); } catch (e) { }
+  if (typeof fetch === 'function' && location.protocol === 'https:') setTimeout(() => fetch('festivos.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j) return; localStorage.setItem('miturno.fest', JSON.stringify(j)); mergeFest(j); if (root.UI && root.UI.render) root.UI.render();
+  }).catch(() => { }), 2500);
   const isHoliday = k => !!holidays(+k.slice(0, 4))[k];
   const holidayName = k => holidays(+k.slice(0, 4))[k] || '';
   const isWeekendOrHoliday = dt => { const w = dt.getDay(); return w === 0 || w === 6 || isHoliday(keyOf(dt)); };

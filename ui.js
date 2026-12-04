@@ -101,8 +101,10 @@
     document.documentElement.setAttribute('data-style', S().settings.style || 'app');
     document.documentElement.setAttribute('data-fill', 'full');   // días con turno rellenos del color del turno (opción A)
     // Especial de Navidad: solo del 1 de diciembre al 6 de enero; después la app vuelve sola a la normalidad
-    const nw = new Date(), xm = S().settings.xmas !== false && ((nw.getMonth() === 11) || (nw.getMonth() === 0 && nw.getDate() <= 6));
-    document.documentElement.toggleAttribute('data-xmas', xm); xmasDeco(xm);
+    const ss = S().settings.xmas !== false ? seasonOf(new Date()) : '';
+    document.documentElement.toggleAttribute('data-xmas', ss === 'navidad');
+    if (ss) document.documentElement.setAttribute('data-season', ss); else document.documentElement.removeAttribute('data-season');
+    seasonFx(ss);
     const fn = { cal: renderCal, pay: root.UI2.renderPay, conv: root.UI2.renderConv, folder: root.UI2.renderFolder, set: root.UI2.renderSettings }[ui.tab];
     v.innerHTML = await fn();
     if (ui.tab === 'folder' || ui.tab === 'cal') hydratePhotos();
@@ -153,21 +155,54 @@
   }
   // Tarjeta «Hoy»: el turno de hoy (o el siguiente) en grande y cómo vas en el mes actual
 
-  // Nieve suave y guirnalda de luces (adornos de Navidad). No se pueden tocar ni tapan nada.
-  function xmasDeco(on) {
-    let sn = document.getElementById('snow');
-    if (!on) { if (sn) sn.remove(); return; }
-    if (sn) return;
-    sn = document.createElement('div'); sn.id = 'snow'; sn.setAttribute('aria-hidden', 'true');
-    let h = '';
-    for (let i = 0; i < 22; i++) { const x = (i * 4.6 + (i % 3) * 7) % 100, d = 9 + (i % 5) * 2.3, del = -(i * 1.7) % d, sz = 3 + (i % 4); h += `<i style="left:${x}%;width:${sz}px;height:${sz}px;animation-duration:${d}s,${3 + (i % 3)}s;animation-delay:${del}s,${-i * .4}s"></i>`; }
-    sn.innerHTML = h; document.body.appendChild(sn);
+  /* ---------- Adornos de temporada: Navidad, Semana Santa, Feria de Málaga, San Juan, Halloween y fiestas nacionales ----------
+     Se activan solos en sus fechas y la app vuelve sola a la normalidad. Ajustes ▸ Apariencia ▸ «Adornos de temporada». */
+  function easter(y) {   // Domingo de Resurrección (calendario gregoriano)
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
   }
-  // Mensaje del día en fechas señaladas
-  function xmasMsg(k) {
-    if (!document.documentElement.hasAttribute('data-xmas')) return '';
-    const md = k.slice(5);
-    return { '12-24': '🎄 ¡Feliz Nochebuena!', '12-25': '🎄 ¡Feliz Navidad!', '12-31': '✨ ¡Feliz Nochevieja!', '01-01': '✨ ¡Feliz Año Nuevo!', '01-05': '👑 Noche de Reyes', '01-06': '👑 ¡Feliz día de Reyes!' }[md] || '';
+  function feriaStart(y) {   // la Feria de Málaga va de sábado a sábado e incluye el 19 de agosto (2026: 15-22 ago)
+    for (let d = 13; d <= 19; d++) { const x = new Date(y, 7, d); if (x.getDay() === 6) return x; }
+    return new Date(y, 7, 15);
+  }
+  const dayNum = dt => Math.round(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()) / 864e5);
+  function seasonOf(dt) {
+    const y = dt.getFullYear(), m = dt.getMonth() + 1, d = dt.getDate(), n = dayNum(dt);
+    if (m === 12 || (m === 1 && d <= 6)) return 'navidad';
+    const es = dayNum(easter(y)); if (n >= es - 7 && n <= es) return 'semanasanta';
+    const fs = dayNum(feriaStart(y)); if (n >= fs && n <= fs + 7) return 'feria';
+    if (m === 2 && d === 28) return 'andalucia';
+    if (m === 6 && (d === 23 || d === 24)) return 'sanjuan';
+    if (m === 10 && d === 12) return 'hispanidad';
+    if ((m === 10 && d >= 25) || (m === 11 && d === 1)) return 'halloween';
+    return '';
+  }
+  function seasonMsg(k) {
+    const ss = document.documentElement.getAttribute('data-season'); if (!ss) return '';
+    const dt = C.parseKey(k), md = k.slice(5), n = dayNum(dt), es = dayNum(easter(dt.getFullYear())), fs = dayNum(feriaStart(dt.getFullYear()));
+    const fixed = { '12-24': '🎄 ¡Feliz Nochebuena!', '12-25': '🎄 ¡Feliz Navidad!', '12-31': '✨ ¡Feliz Nochevieja!', '01-01': '✨ ¡Feliz Año Nuevo!', '01-05': '👑 Noche de Reyes', '01-06': '👑 ¡Feliz día de Reyes!',
+      '02-28': '💚 ¡Feliz Día de Andalucía!', '06-23': '🔥 ¡Feliz Noche de San Juan!', '06-24': '🔥 San Juan', '10-12': '🇪🇸 Fiesta Nacional de España', '10-31': '🎃 ¡Feliz Halloween!', '11-01': '🕯️ Día de Todos los Santos', '08-19': '💃 ¡Viva Málaga! Día grande de la Feria' };
+    if (ss === 'semanasanta') return { [es - 7]: '🌿 Domingo de Ramos', [es - 3]: '🕯️ Jueves Santo', [es - 2]: '🕯️ Viernes Santo', [es]: '🌸 Domingo de Resurrección' }[n] || '';
+    if (ss === 'feria') return n === fs ? '💃 ¡Arranca la Feria de Málaga!' : (fixed[md] || '💃 Feria de Málaga');
+    return fixed[md] || '';
+  }
+  // Efectos que caen o suben: nieve (Navidad), lunares (Feria), chispas (San Juan), murciélagos (Halloween). No se pueden tocar.
+  function seasonFx(ss) {
+    let fx = document.getElementById('snow');
+    const kind = { navidad: 'nieve', feria: 'lunares', sanjuan: 'chispas', halloween: 'murcielagos' }[ss] || '';
+    if (fx && fx.dataset.kind !== kind) { fx.remove(); fx = null; }
+    if (!kind || fx) return;
+    fx = document.createElement('div'); fx.id = 'snow'; fx.dataset.kind = kind; fx.setAttribute('aria-hidden', 'true');
+    const cols = ['#e63946', '#ffffff', '#2a9d5c', '#f4c430', '#e63946', '#2a9d5c'];
+    const nItems = kind === 'murcielagos' ? 7 : kind === 'lunares' ? 18 : 22;
+    let h = '';
+    for (let i = 0; i < nItems; i++) {
+      const x = (i * 4.6 + (i % 3) * 7) % 100, d = (kind === 'murcielagos' ? 14 : 9) + (i % 5) * 2.3, del = -(i * 1.7) % d, sz = kind === 'lunares' ? 6 + (i % 3) * 2 : 3 + (i % 4);
+      const extra = kind === 'lunares' ? `;background:${cols[i % cols.length]}` : '';
+      h += `<i style="left:${x}%;width:${sz}px;height:${sz}px;animation-duration:${d}s,${3 + (i % 3)}s;animation-delay:${del}s,${-i * .4}s${extra}">${kind === 'murcielagos' ? '🦇' : ''}</i>`;
+    }
+    fx.innerHTML = h; document.body.appendChild(fx);
   }
   function todayCard() {
     const now = new Date(), k = C.keyOf(now), info = C.dayInfo(k), nx = C.nextShift(now);
@@ -186,7 +221,7 @@
     const bg = col ? 'background:' + tint(col) + ';color:#17324d' : '';
     return `<div class="hoy" data-act="openday" data-k="${k}">
       <div class="hoy-code" style="${bg}">${esc(big)}</div>
-      <div class="hoy-txt"><div class="hoy-t">HOY · ${now.getDate()} ${monthName(now.getMonth())}</div><div class="hoy-s">${sub}</div>${xmasMsg(k) ? `<div class="hoy-x">${xmasMsg(k)}</div>` : ''}
+      <div class="hoy-txt"><div class="hoy-t">HOY · ${now.getDate()} ${monthName(now.getMonth())}</div><div class="hoy-s">${sub}</div>${seasonMsg(k) ? `<div class="hoy-x">${seasonMsg(k)}</div>` : ''}
 </div></div>`;
   }
   function renderCal() {
@@ -586,6 +621,7 @@
     tr.addEventListener('transitionend', fin, { once: true }); setTimeout(fin, 400);
   }
   root.UI_slide = slide;
+  root.UI_season = { seasonOf, easter, feriaStart };
   function moveView(dir) {
     const v = ui.quick ? 'm' : (ui.view || 'm');
     if (v === 'm') return slide(dir);

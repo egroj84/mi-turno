@@ -173,7 +173,7 @@
     let h = `<div class="card"><h2>Apariencia</h2>
       <label>Estilo</label><div class="seg">${[['app', 'Mi Turno'], ['ios', 'iOS']].map(([v, n]) => `<button class="${(s.style || 'app') === v ? 'on' : ''}" data-act="setstyle" data-id="${v}">${n}</button>`).join('')}</div>
       <label>Tema</label><select ${bind('settings.theme')}>${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([v, n]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-      ${chk('Adornos de Navidad (del 1 de diciembre al 6 de enero)', 'settings.xmas')}</div>`;
+      ${chk('Adornos de temporada (Navidad, Semana Santa, Feria de Málaga, San Juan, Halloween y fiestas)', 'settings.xmas')}</div>`;
     h += `<div class="card"><h2>${t('region')}</h2><select ${bind('settings.ccaa')} data-after="holidays">${Object.entries(root.DATA.ccaa).map(([k, n]) => `<option value="${k}" ${s.ccaa === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <label>${t('localHolidays')}</label>${s.localHolidays.map(k => `<div class="kv"><span>${U.fmtDate(k)}${(root.DATA.localMalaga || {})[k] ? ` <span class="muted small">· ${esc(root.DATA.localMalaga[k])}</span>` : ''}</span><button class="link" data-act="lhdel" data-id="${k}">×</button></div>`).join('')}<div class="row"><input type="date" id="lhd"><button class="btn sm" data-act="lhadd">${t('add')}</button></div></div>`;
     h += `<div class="card"><div class="row sp"><h2>${t('level')} y nómina</h2>${U.help('nomina')}</div><select ${bind('settings.level')}><option value="vig" ${s.level === 'vig' ? 'selected' : ''}>Vigilante de Seguridad (tabla del convenio)</option><option value="custom" ${s.level === 'custom' ? 'selected' : ''}>Otra categoría (introduzco los importes)</option></select>
@@ -238,7 +238,7 @@
     lang: el => { S().settings.lang = el.dataset.id; C.save(); },
     setstyle: el => { S().settings.style = el.dataset.id; C.save(); },
     lhadd: () => { const v = $('#lhd').value; if (!v) return; const s = S().settings; if (!s.localHolidays.includes(v)) s.localHolidays.push(v); s.localHolidays.sort(); C.clearHolidayCache(); C.save(); },
-    lhdel: el => { const s = S().settings; s.localHolidays = s.localHolidays.filter(k => k !== el.dataset.id); C.clearHolidayCache(); C.save(); },
+    lhdel: el => { const s = S().settings; s.lhRemoved = Array.from(new Set((s.lhRemoved || []).concat(el.dataset.id))); s.localHolidays = s.localHolidays.filter(k => k !== el.dataset.id); C.clearHolidayCache(); C.save(); },
     pinset: () => U.modal(`<div class="row sp"><h2>${t('setPin')}</h2><button class="icon" data-act="close">×</button></div><label>PIN (4 a 8 cifras)</label><input id="p1" type="password" inputmode="numeric" maxlength="8"><label>Repite el PIN</label><input id="p2" type="password" inputmode="numeric" maxlength="8"><button class="btn block" style="margin-top:14px" data-act="pinsave">${t('save')}</button>`),
     pinsave: async () => { const a = $('#p1').value, b = $('#p2').value; if (!/^\d{4,8}$/.test(a)) return U.toast('4 a 8 cifras'); if (a !== b) return U.toast('No coinciden'); S().settings.pin = await U.sha(a); U.closeModal(); C.save(); },
     pinoff: () => U.confirmBox('¿Quitar el PIN?', () => { S().settings.pin = null; S().settings.bio = false; C.save(); }, t('removePin')),

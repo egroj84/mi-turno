@@ -298,8 +298,8 @@ html[data-xmas] .top h1::after{content:" ★";color:#f2b400;font-size:.7em;verti
 #snow i{position:absolute;top:-12px;border-radius:50%;background:#fff;opacity:.75;box-shadow:0 0 3px rgba(140,170,200,.6);animation-name:nieve,vaiven;animation-timing-function:linear,ease-in-out;animation-iteration-count:infinite,infinite;animation-direction:normal,alternate}
 @keyframes nieve{to{transform:translateY(105vh)}}
 @keyframes vaiven{from{margin-left:-8px}to{margin-left:8px}}
-html:not([data-theme=dark]) #snow i{background:#cfe3f2;opacity:.8}
-@media (prefers-color-scheme:dark){ html[data-theme=auto] #snow i{background:#fff;opacity:.6} }
+html:not([data-theme=dark]) #snow[data-kind=nieve] i{background:#cfe3f2;opacity:.8}
+@media (prefers-color-scheme:dark){ html[data-theme=auto] #snow[data-kind=nieve] i{background:#fff;opacity:.6} }
 /* Mensaje de Nochebuena, Navidad, Nochevieja, Año Nuevo y Reyes en la tarjeta «Hoy» */
 .hoy-x{margin-top:4px;font-weight:700;color:#c0262d}
 @media (prefers-reduced-motion:reduce){#snow{display:none}html[data-xmas] .top::after,html[data-xmas] .top h1::after{animation:none}}
@@ -309,3 +309,42 @@ html:not([data-theme=dark]) #snow i{background:#cfe3f2;opacity:.8}
 .cell.out .ntri{display:none}
 /* ---- v3.5.2: triángulo de anotación con un filo claro en la diagonal, para separarlo del color del turno ---- */
 .cell .ntri{width:19px;height:19px;background:linear-gradient(135deg,transparent calc(54% - 2px),var(--card) calc(54% - 2px) 54%,#7c5cff 54%)}
+/* ======== Otras temporadas (html[data-season]) ======== */
+html[data-season] .top{position:relative}
+html[data-season]:not([data-season=navidad]) .top::after{content:"";position:absolute;left:10px;right:10px;bottom:-6px;height:10px;pointer-events:none;border-radius:5px}
+html[data-season]:not([data-season=navidad]) .top h1::after{font-size:.62em;vertical-align:.4em;margin-left:6px}
+/* Semana Santa: franja morada de nazareno con cera dorada */
+html[data-season=semanasanta] .top::after{height:8px;background:radial-gradient(circle at 10px 4px,#e9c46a 0 2.4px,transparent 3px) 0 0/34px 8px repeat-x,linear-gradient(#5b2a86,#5b2a86)}
+html[data-season=semanasanta] .top h1::after{content:"✝";color:#5b2a86}
+@media (prefers-color-scheme:dark){ html[data-theme=auto][data-season=semanasanta] .top h1::after{color:#b48be0} }
+html[data-theme=dark][data-season=semanasanta] .top h1::after{color:#b48be0}
+/* Feria de Málaga: farolillos de colores colgando */
+html[data-season=feria] .top::after{bottom:-12px;height:16px;border-radius:0;
+  background:
+    radial-gradient(ellipse 5px 7px at 12px 9px,#e63946 98%,transparent) 0 0/56px 16px repeat-x,
+    radial-gradient(ellipse 5px 7px at 26px 9px,#ffffff 98%,transparent) 0 0/56px 16px repeat-x,
+    radial-gradient(ellipse 5px 7px at 40px 9px,#2a9d5c 98%,transparent) 0 0/56px 16px repeat-x,
+    radial-gradient(ellipse 5px 7px at 54px 9px,#f4c430 98%,transparent) 0 0/56px 16px repeat-x,
+    linear-gradient(transparent 1px,rgba(80,60,40,.5) 1px 2px,transparent 2px) 0 0/100% 16px;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+html[data-season=feria] .top h1::after{content:"💃"}
+/* Día de Andalucía: verde, blanco y verde */
+html[data-season=andalucia] .top::after{height:9px;background:linear-gradient(#007a33 0 33%,#fff 33% 66%,#007a33 66%);box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+html[data-season=andalucia] .top h1::after{content:"💚"}
+/* San Juan: franja de fuego */
+html[data-season=sanjuan] .top::after{background:linear-gradient(90deg,#ff7b00,#ffd000,#ff3d00,#ffb000,#ff7b00);background-size:200% 100%;animation:fuego 3s linear infinite}
+@keyframes fuego{to{background-position:200% 0}}
+html[data-season=sanjuan] .top h1::after{content:"🔥"}
+/* Fiesta Nacional: rojo y gualda */
+html[data-season=hispanidad] .top::after{height:9px;background:linear-gradient(#c60b1e 0 25%,#ffc400 25% 75%,#c60b1e 75%)}
+html[data-season=hispanidad] .top h1::after{content:"🇪🇸"}
+/* Halloween: zigzag naranja y morado */
+html[data-season=halloween] .top::after{height:9px;background:linear-gradient(135deg,#ff7518 25%,transparent 25%) -9px 0/18px 9px,linear-gradient(225deg,#ff7518 25%,transparent 25%) -9px 0/18px 9px,linear-gradient(315deg,#ff7518 25%,transparent 25%) 0 0/18px 9px,linear-gradient(45deg,#ff7518 25%,transparent 25%) 0 0/18px 9px,#3b1f5c}
+html[data-season=halloween] .top h1::after{content:"🎃"}
+/* Partículas de cada temporada (se reutiliza la capa #snow) */
+#snow[data-kind=lunares] i{opacity:.75;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
+#snow[data-kind=chispas] i{top:auto;bottom:-10px;background:#ffb000;box-shadow:0 0 6px #ff7b00;opacity:.85;animation-name:sube,vaiven}
+@keyframes sube{to{transform:translateY(-105vh);opacity:0}}
+#snow[data-kind=murcielagos] i{background:none;box-shadow:none;width:auto!important;height:auto!important;font-size:18px;opacity:.55;font-style:normal;animation-name:vuela,vaiven}
+@keyframes vuela{0%{transform:translate(0,0)}100%{transform:translate(40px,105vh)}}
+@media (prefers-reduced-motion:reduce){html[data-season=sanjuan] .top::after{animation:none}}

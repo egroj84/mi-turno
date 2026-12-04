@@ -56,7 +56,7 @@
     if (px < 0 || py < 0 || px + w > pg.w || py + h > pg.h) return null;
     const d = pg.ctx.getImageData(px, py, w, h).data, cnt = {};
     for (let i = 0; i < d.length; i += 4) {
-      const r = d[i], g = d[i + 1], b = d[i + 2]; if (0.3 * r + 0.59 * g + 0.11 * b < 175) continue;
+      const r = d[i], g = d[i + 1], b = d[i + 2], sat = Math.max(r, g, b) - Math.min(r, g, b); if (0.3 * r + 0.59 * g + 0.11 * b < 175 && sat < 90) continue;   // se salta el texto oscuro, pero no los fondos de color fuerte (violeta del modelo antiguo)
       const q = (r >> 3) + ',' + (g >> 3) + ',' + (b >> 3); cnt[q] = (cnt[q] || 0) + 1;
     }
     const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]; if (!best) return null;
@@ -68,7 +68,7 @@
     const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b), ch = mx - mn; if (ch < 24) return '';   // blanco, gris claro (fines de semana)
     let h; if (mx === c.r) h = ((c.g - c.b) / ch) % 6; else if (mx === c.g) h = (c.b - c.r) / ch + 2; else h = (c.r - c.g) / ch + 4; h = (h * 60 + 360) % 360;
     const l = (mx + mn) / 510;
-    if (h >= 240 && h < 300) return 'violeta';
+    if (h >= 240 && h < 320) return 'violeta';
     if (h >= 165 && h < 215) return 'cian';
     if (h >= 85 && h < 165) return 'verde';
     if (h >= 50 && h < 85) return (h >= 60 || l < 0.82) ? 'oliva' : 'amarillo';
@@ -234,13 +234,20 @@
       cands.forEach(c => { if (isTot(c)) return; if (isVac(c)) { const prev = out[out.length - 1]; if (prev && !prev.vacRow) prev.vacRow = c; return; } out.push(c); });
       if (out.length) cands = out;
     }
-    (cands || []).forEach(c => { c.colors = {}; Object.entries(c.pos || {}).forEach(([d, p]) => { const n = colorName(bgAt(p.x, p.y, p.rx, p.ry)); if (n) c.colors[d] = n; });
-      if (c.vacRow) { c.vacRow.colors = {}; Object.entries(c.vacRow.pos || {}).forEach(([d, p]) => { const n = colorName(bgAt(p.x, p.y, p.rx, p.ry)); if (n) c.vacRow.colors[d] = n; }); } });
+    // Modelo antiguo del cuadrante individual (Excel con «Descripción del Servicio» y «Cpto. Día»): ahí el VIOLETA es jefe de equipo
+    // y el naranja claro es solo el fondo de sábados, domingos y festivos. Se traduce a los colores de la app (jefe de equipo = naranja).
+    const allTxt = toks.map(t => t.n).join(' ');
+    const v1 = /DESCRIPCION DEL SERVICIO/.test(allTxt) || (/CPTO/.test(allTxt) && /DIAS MES/.test(allTxt));
+    const tcol = n => !v1 ? n : (n === 'violeta' ? 'naranja' : '');
+    (cands || []).forEach(c => { c.colors = {}; Object.entries(c.pos || {}).forEach(([d, p]) => { const n = tcol(colorName(bgAt(p.x, p.y, p.rx, p.ry))); if (n) c.colors[d] = n; });
+      if (c.vacRow) { c.vacRow.colors = {}; Object.entries(c.vacRow.pos || {}).forEach(([d, p]) => { const n = tcol(colorName(bgAt(p.x, p.y, p.rx, p.ry))); if (n) c.vacRow.colors[d] = n; }); } });
+    // En el modelo antiguo sobran filas sin turnos (renglones vacíos numerados)
+    if (v1 && cands && cands.length) { const withCodes = cands.filter(c => Object.values(c.cells || {}).some(x => /[A-Z]/i.test(x || ''))); if (withCodes.length) cands = withCodes; }
     if (!layout || !cands.length) return { ok: false, month, year, toks, legend };
     const name = norm(S().settings.importName);
     let pick = 0;
     if (name) { const i = cands.findIndex(c => norm(c.label).includes(name) || name.includes(norm(c.label)) && c.label); if (i >= 0) pick = i; }
-    return { ok: true, month, year, n: layout.n, axis: layout.axis, cands, pick, toks, legend };
+    return { ok: true, month, year, n: layout.n, axis: layout.axis, cands, pick, toks, legend, v1 };
   }
 
   /* ---------- 4. Traducir códigos ---------- */
@@ -360,7 +367,7 @@
     if (col === 'naranja' && day.s.length) { if (role !== 'je') day.role = 'je'; }
     else if (col === 'gris' && day.s.length) { if (role !== 'insp') day.role = 'insp'; }
     else if (col && day.t && C.TYPES[day.t].col !== col) day.col = col;
-    else if (!col && day.t && C.TYPES[day.t].col && hasColors()) day.col = 'sin';   // en el PDF va sin relleno
+    else if (!col && day.t && C.TYPES[day.t].col && hasColors() && !(cur && cur.v1)) day.col = 'sin';   // en el PDF va sin relleno
     if (!day.role && prev.role && day.s.length && !col) day.role = prev.role;     // se conserva lo marcado a mano
   }
   const hasColors = () => cur && cur.cands && cur.cands[cur.pick] && Object.keys(cur.cands[cur.pick].colors || {}).length > 0;
