@@ -64,7 +64,35 @@
   function modal(html, mount) {
     const m = $('#modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false;
     m.onclick = e => { if (e.target === m) closeModal(); };
+    sheetDrag(m.firstChild);
     if (mount) mount(m.firstChild);
+  }
+  // Arrastrar la ventana hacia abajo (desde la rayita de arriba, o desde cualquier sitio si está arriba del todo) la cierra
+  function sheetDrag(sh) {
+    let y0 = null, x0 = 0, dy = 0, drag = false, t0 = 0, hdr = false;
+    sh.addEventListener('touchstart', e => {
+      y0 = null; if (e.touches.length !== 1 || e.target.closest('input,textarea,select')) return;
+      const p = e.touches[0]; hdr = p.clientY - sh.getBoundingClientRect().top < 64;
+      if (sh.scrollTop > 0 && !hdr) return;
+      y0 = p.clientY; x0 = p.clientX; dy = 0; drag = false; t0 = Date.now();
+    }, { passive: true });
+    sh.addEventListener('touchmove', e => {
+      if (y0 === null) return;
+      const p = e.touches[0], d = p.clientY - y0, dx = Math.abs(p.clientX - x0);
+      if (!drag) {
+        if (d > 8 && d > dx && (hdr || sh.scrollTop <= 0)) { drag = true; sh.style.transition = 'none'; }
+        else { if (Math.abs(d) > 8 || dx > 8) y0 = null; return; }
+      }
+      dy = Math.max(0, d); sh.style.transform = 'translateY(' + dy + 'px)'; e.preventDefault();
+    }, { passive: false });
+    const end = () => {
+      if (y0 === null || !drag) { y0 = null; return; }
+      const fast = dy / Math.max(1, Date.now() - t0) > 0.6; y0 = null; drag = false;
+      sh.style.transition = 'transform .22s ease-out';
+      if (dy > 110 || (fast && dy > 30)) { sh.style.transform = 'translateY(100%)'; setTimeout(closeModal, 200); }
+      else sh.style.transform = '';
+    };
+    sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
   }
   function closeModal() {
     const nt = document.getElementById('ntext'); if (nt) { clearTimeout(ui.nt); saveNote(nt.dataset.k, nt.value); }
@@ -139,7 +167,7 @@
     }
     if (info.extra && info.extra.length) {   // estado que se suma al turno (FO…): etiqueta pequeña con su color
       if (!info.shifts.length && !info.t) inner += `<span class="code">${esc(info.extra.map(id => C.TYPES[id].code).join('+'))}</span>`;
-      else inner += `<span class="xst">${info.extra.map(id => { const ty = C.TYPES[id]; return `<b style="background:${ty.col ? C.COLORS[ty.col] : 'var(--soft,#eee)'}">${esc(ty.code)}</b>`; }).join('')}</span>`;
+      else inner += `<span class="xst">${info.extra.map(id => { const ty = C.TYPES[id]; return `<b style="background:${ty.col ? C.COLORS[ty.col] : '#e6e6eb'};color:#1d1c22">${esc(ty.code)}</b>`; }).join('')}</span>`;
     }
     const dd = S().days[k] || {};
     const col = C.dayColor(k, true);     // relleno solo para estados (V, PR, IT, HS, PNR); el rol va en una franja fina arriba
@@ -249,7 +277,7 @@
       big.forEach(s => h += tile(s.id, s.code, C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
       h += tile('L', 'L', 'Libre', 'var(--card)', 'var(--ink)', 'lib');
       S().schedules.filter(s => !big.includes(s)).forEach(s => h += tile(s.id, s.code || '?', C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
-      C.stateList().filter(([id]) => id !== 'L').forEach(([id, ty]) => h += tile(id, ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
+      C.stateList().filter(([id]) => id !== 'L').forEach(([id, ty]) => h += tile(id, ty.code, ty.name, ty.col ? tint(ty.col) : '#e6e6eb', '#1d1c22', 'st'));
       h += `<button class="qt del ${ui.quick === 'X' ? 'on' : ''}" data-act="qsel" data-id="X"><b>⌫</b><span>${t('clear')}</span></button></div></div>`;
     }
     // Días de la semana fijos; debajo, una «tira» con el mes anterior, el actual y el siguiente para deslizar como un scroll
@@ -291,11 +319,11 @@
   const DOWL = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   function mondayOf(dt) { const r = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()); r.setDate(r.getDate() - C.dowMon(r)); return r; }
   function dayChips(k, info) {
-    if (info.t) { const ty = C.TYPES[info.t], c = ty && ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty ? ty.code : info.t)}</span>` + xchips(info); }
+    if (info.t) { const ty = C.TYPES[info.t], c = ty && ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || '#e6e6eb'};--tc:#1d1c22">${esc(ty ? ty.code : info.t)}</span>` + xchips(info); }
     return info.shifts.map(x => `<span class="wchip ${liveF && liveF(k, x.sc) ? 'live' : ''}" style="--c:${x.sc.color};--tc:${inkOn(x.sc.color)}">${esc(x.sc.code || '?')}</span>`).join('')
       + xchips(info);
   }
-  const xchips = info => (info.extra || []).map(id => { const ty = C.TYPES[id], c = ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || 'var(--soft,#eee)'};--tc:${c ? '#1d1c22' : 'var(--ink)'}">${esc(ty.code)}</span>`; }).join('');
+  const xchips = info => (info.extra || []).map(id => { const ty = C.TYPES[id], c = ty.col ? tint(ty.col) : ''; return `<span class="wchip st" style="--c:${c || '#e6e6eb'};--tc:#1d1c22">${esc(ty.code)}</span>`; }).join('');
   let liveF = null;
   function weekView(today) {
     const w0 = ui.wk ? new Date(ui.wk) : mondayOf(new Date()), w6 = C.addDays(w0, 6);
@@ -362,7 +390,7 @@
     big.forEach(s => h += dt('dtoggle', s.id, ids.includes(s.id), s.code, C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
     h += dt('dtype', 'L', day.t === 'L', 'L', 'Libre', 'var(--card)', 'var(--ink)', 'lib');
     S().schedules.filter(s => !big.includes(s)).forEach(s => h += dt('dtoggle', s.id, ids.includes(s.id), s.code || '?', C.schedHours(s).replace(/:00/g, ''), s.color, inkOn(s.color)));
-    C.stateList().filter(([c]) => c !== 'L').forEach(([c, ty]) => h += dt('dtype', c, day.t === c || (day.x || []).includes(c), ty.code, ty.name, ty.col ? tint(ty.col) : 'var(--soft,#eee)', ty.col ? '#1d1c22' : 'var(--ink)', 'st'));
+    C.stateList().filter(([c]) => c !== 'L').forEach(([c, ty]) => h += dt('dtype', c, day.t === c || (day.x || []).includes(c), ty.code, ty.name, ty.col ? tint(ty.col) : '#e6e6eb', '#1d1c22', 'st'));
     h += `<button class="qt del" data-act="dclear" data-k="${k}"><b>⌫</b><span>${t('clear')}</span></button></div>`;
     h += `<label class="chk small" style="margin:-4px 0 8px;font-size:13px"><input type="checkbox" data-act="dadd" ${ui.add ? 'checked' : ''}> 2 turnos/día (tocar suma un segundo turno)</label>`;
     if (ids.length) h += `<div class="small muted" style="margin:0 0 8px">${ids.map(id => { const sc = S().schedules.find(x => x.id === id); return sc ? `<b>${esc(sc.code)}</b> ${esc(sc.name)} · ${C.schedHours(sc)}` : ''; }).join('<br>')}</div>`;
@@ -396,8 +424,8 @@
   // Estados en la misma lista que los turnos: código con su color, nombre y horas que computa
   function stateRows() {
     const y = new Date().getFullYear();
-    return `<div class="slist">` + C.stateList().map(([k, ty]) => { const cr = C.stateCredit(k, y), c = ty.col ? tint(ty.col) : 'var(--soft,#eee)';
-      return `<button class="srow" data-act="stedit" data-id="${k}"><span class="wchip" style="--c:${c};--tc:${ty.col ? '#1d1c22' : 'var(--ink)'};min-width:46px;text-align:center">${esc(ty.code)}</span><span class="sinfo"><b>${esc(ty.name)}</b><span>${k === 'V' ? 'Estado · rebaja el cómputo del mes' : k === 'L' ? 'Estado · día libre' : ty.suma ? 'Estado · se suma al turno del día' : 'Estado'}</span></span><span class="scomp">${C.fmtNum(cr.h)} h<small>${cr.auto ? 'automático' : 'computa'}</small></span></button>`; }).join('') + `</div>`;
+    return `<div class="slist">` + C.stateList().map(([k, ty]) => { const cr = C.stateCredit(k, y), c = ty.col ? tint(ty.col) : '#e6e6eb';
+      return `<button class="srow" data-act="stedit" data-id="${k}"><span class="wchip" style="--c:${c};--tc:#1d1c22;min-width:46px;text-align:center">${esc(ty.code)}</span><span class="sinfo"><b>${esc(ty.name)}</b><span>${k === 'V' ? 'Estado · rebaja el cómputo del mes' : k === 'L' ? 'Estado · día libre' : ty.suma ? 'Estado · se suma al turno del día' : 'Estado'}</span></span><span class="scomp">${C.fmtNum(cr.h)} h<small>${cr.auto ? 'automático' : 'computa'}</small></span></button>`; }).join('') + `</div>`;
   }
   const STATE_COLORS = [['oliva', '#e8edc2'], ['verde', '#d4f0d8'], ['amarillo', '#fff1a8'], ['rojo', '#f9cfcf'], ['cian', '#cfeef4'], ['violeta', '#e3d6fa'], ['naranja', '#ffdbb8'], ['gris', '#dfe3e8'], ['', '#fde2f0'], ['', '#e6e0d4']];
   function editState(id) {
@@ -676,6 +704,16 @@
     if (today !== lastToday) { lastToday = today; if (ui.tab === 'cal') render(); }
   }
   setInterval(tick, 60000);
+  // Al volver a la app tras cerrarla (o tras un rato en segundo plano), se abre otra vez en el Calendario, en el mes actual
+  let hiddenAt = 0;
+  function goToday() { const n = new Date(); ui.tab = 'cal'; ui.y = n.getFullYear(); ui.m = n.getMonth(); ui.wk = +mondayOf(n); ui.quick = null; render(); const v = $('#view'); if (v) v.scrollTop = 0; }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
+    if (away >= 2 * 60000 && !document.querySelector('#modal:not([hidden])')) goToday();
+    else tick();
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) goToday(); });   // Safari: vuelve desde la caché
   document.addEventListener('DOMContentLoaded', () => {   // ui2.js se carga después de este archivo
     C.onChange(() => { render(); syncNative(); });
     if (S().settings.pin) showLock();

@@ -1,4 +1,4 @@
-window.APP_VERSION = '3.16';
+window.APP_VERSION = '3.19';
 /* Datos oficiales: Convenio colectivo estatal de empresas de seguridad 2026-2030 (BOE-A-2026-8569),
    fiestas laborales 2026 (BOE-A-2025-21667) y 2027 (BOE-A-2026-21254), cotización 2026 (BOE-A-2026-7296). */
 window.DATA = {

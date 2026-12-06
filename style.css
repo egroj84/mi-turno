@@ -362,3 +362,7 @@ html[data-season=halloween] .top h1::after{content:"🎃"}
 .grid2 input{width:100%;box-sizing:border-box}
 .lhd summary{font-weight:600;padding:6px 0}
 .lhd[open] summary{margin-bottom:4px}
+
+/* Cabecera de las ventanas: aire entre la X y lo que va debajo */
+.sheet>.row.sp:first-child{align-items:center;margin-bottom:18px}
+.sheet>.row.sp:first-child h2{margin:0}
